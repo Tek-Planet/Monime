@@ -59,8 +59,13 @@ export default function Setup() {
         return
       }
 
+      const { SUPABASE_URL } = await import('@/config/env')
+      if (!SUPABASE_URL) {
+        throw new Error('Supabase environment URL is not configured')
+      }
+
       const response = await fetch(
-        'https://lgstierfmiezdeqhwyap.supabase.co/functions/v1/create-first-admin',
+        `${SUPABASE_URL}/functions/v1/create-first-admin`,
         {
           method: 'POST',
           headers: {

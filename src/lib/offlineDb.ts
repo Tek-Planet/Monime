@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import { APP_ENV, IS_PRODUCTION, SUPABASE_PROJECT_REF } from '@/config/env';
 
 export interface LocalInventoryItem {
   id: string;
@@ -134,7 +135,10 @@ export class MibuksOfflineDB extends Dexie {
   meta!: Table<LocalMeta, string>;
 
   constructor() {
-    super('MibuksOfflineDB');
+    const dbName = IS_PRODUCTION
+      ? 'MibuksOfflineDB'
+      : `MibuksOfflineDB_${SUPABASE_PROJECT_REF || APP_ENV}`;
+    super(dbName);
 
     this.version(1).stores({
       inventory: 'id, business_id, branch_id, name, category, is_active, updated_at',

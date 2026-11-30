@@ -27,10 +27,11 @@ import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { useLanguage } from '@/contexts/LanguageContext'
 import ReactMarkdown from 'react-markdown'
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '@/config/env'
 
 type Message = { role: 'user' | 'assistant'; content: string }
 
-const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/chat-support`
+const CHAT_URL = `${SUPABASE_URL}/functions/v1/chat-support`
 
 const HELP_CATEGORIES = [
   {
@@ -184,7 +185,7 @@ export function ChatBotWidget() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+          Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
         },
         body: JSON.stringify({ messages: allMessages }),
       })
