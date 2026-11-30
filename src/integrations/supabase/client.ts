@@ -36,8 +36,8 @@ const adaptiveStorage = {
 // Import the supabase client like this:
 // import { supabase } from "@/integrations/supabase/client";
 
-const clientUrl = isSupabaseConfigured ? SUPABASE_URL : 'https://unconfigured.supabase.co';
-const clientKey = isSupabaseConfigured ? SUPABASE_PUBLISHABLE_KEY : 'unconfigured-supabase-key';
+const clientUrl = SUPABASE_URL || 'http://127.0.0.1:54321';
+const clientKey = isSupabaseConfigured ? SUPABASE_PUBLISHABLE_KEY : 'missing-publishable-key';
 
 export const supabase = createClient<Database>(clientUrl, clientKey, {
   auth: {

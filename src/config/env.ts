@@ -29,8 +29,8 @@ export const SUPABASE_PROJECT_REF = (() => {
 export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY);
 
 if (!isSupabaseConfigured && typeof console !== 'undefined') {
-  console.error(
-    `[MiBuks Env] Missing Supabase configuration for "${APP_ENV}". ` +
-      `Ensure VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY are set.`
+  console.warn(
+    `[MiBuks Env] Missing Supabase publishable key for "${APP_ENV}". ` +
+      `Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in .env.${APP_ENV}.`
   );
 }

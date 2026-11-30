@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { User, Session } from "@supabase/supabase-js";
 import { supabase, setRememberMe } from "@/integrations/supabase/client";
+import { isSupabaseConfigured } from "@/config/env";
 
 interface AuthContextType {
   user: User | null;
@@ -26,6 +27,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!isSupabaseConfigured) {
+      setLoading(false);
+      return;
+    }
+
     let mounted = true;
 
     // Set up auth state listener FIRST
