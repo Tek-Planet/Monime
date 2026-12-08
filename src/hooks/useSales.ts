@@ -210,25 +210,31 @@ export function useSales(businessId?: string) {
   useEffect(() => {
     if (!user || !branchResolved) return
 
-    const channel = supabase
-      .channel('sales-changes')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'sales'
-        },
-        () => {
-          queryClient.invalidateQueries({ queryKey: QUERY_KEY })
-        }
-      )
-      .subscribe()
+    let channel: ReturnType<typeof supabase.channel> | null = null
+    const timer = setTimeout(() => {
+      channel = supabase
+        .channel(`sales-changes-${businessId || 'default'}-${selectedBranchId || 'all'}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'sales'
+          },
+          () => {
+            queryClient.invalidateQueries({ queryKey: ['sales', businessId, selectedBranchId] })
+          }
+        )
+        .subscribe()
+    }, 150)
 
     return () => {
-      supabase.removeChannel(channel)
+      clearTimeout(timer)
+      if (channel) {
+        supabase.removeChannel(channel)
+      }
     }
-  }, [queryClient, selectedBranchId, branchResolved, businessId, user?.id])
+  }, [queryClient, selectedBranchId, branchResolved, businessId, user])
 
   const createSaleMutation = useMutation({
     mutationFn: async (saleData: CreateSaleData) => {

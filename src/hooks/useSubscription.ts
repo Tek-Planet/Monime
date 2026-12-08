@@ -47,7 +47,7 @@ export function useSubscription() {
         .from("businesses")
         .select("owner_id")
         .eq("id", business.id)
-        .single();
+        .maybeSingle();
       return data?.owner_id ?? null;
     },
     enabled: !!business?.id && !!user?.id,
@@ -63,7 +63,7 @@ export function useSubscription() {
         .from("subscriptions")
         .select("*")
         .eq("user_id", subscriptionUserId!)
-        .single();
+        .maybeSingle();
       if (error && error.code !== "PGRST116") throw error;
       return data as SubscriptionData | null;
     },
