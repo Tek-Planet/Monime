@@ -48,21 +48,27 @@ export function InviteMemberModal({ open, onOpenChange, onInviteSent }: InviteMe
     }
   }, [open])
 
+  const requiresBranchSelection = branchesEnabled && hasBranches
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    // FIX: Add validation for branch selection
-    if (!email || selectedPages.length === 0 || (hasBranches && !selectedBranchId)) {
+    const trimmedEmail = email.trim()
+    if (!trimmedEmail || selectedPages.length === 0 || (requiresBranchSelection && !selectedBranchId)) {
       return
     }
 
     setLoading(true)
-    const branchId = selectedBranchId === 'hq' ? null : selectedBranchId
-    console.log(branchId)
-    await inviteMember(email, selectedPages, branchId)
+    const branchId =
+      !requiresBranchSelection || !selectedBranchId || selectedBranchId === 'hq'
+        ? null
+        : selectedBranchId
+    const success = await inviteMember(trimmedEmail, selectedPages, branchId)
     setLoading(false)
-    
-    onOpenChange(false)
-    onInviteSent?.()
+
+    if (success) {
+      onOpenChange(false)
+      onInviteSent?.()
+    }
   }
 
   const togglePage = (page: string) => {
@@ -158,8 +164,7 @@ export function InviteMemberModal({ open, onOpenChange, onInviteSent }: InviteMe
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="flex-1">{t('modal.cancel')}</Button>
             <Button
               type="submit"
-              // FIX: Button is disabled until a branch/hq is selected
-              disabled={loading || !email || selectedPages.length === 0 || (hasBranches && !selectedBranchId)}
+              disabled={loading || !email.trim() || selectedPages.length === 0 || (requiresBranchSelection && !selectedBranchId)}
               className="flex-1"
             >
               {loading ? t('team.sending') : t('team.sendInvitation')}

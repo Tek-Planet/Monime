@@ -121,6 +121,10 @@ serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
     const { invitationId, redirectTo: redirectToFromClient, branchId } = body;
+    const normalizedBranchId =
+      typeof branchId === "string" && branchId.trim() !== "" && branchId !== "hq"
+        ? branchId.trim()
+        : null;
 
     const originHeader = req.headers.get("origin") || "";
     const defaultBase = originHeader || (Deno.env.get("SITE_URL") ?? "");
@@ -131,7 +135,7 @@ serve(async (req) => {
     if (typeof branchId !== "undefined") {
       await supabaseAdmin
         .from("organization_invitations")
-        .update({ branch_id: branchId ?? null })
+        .update({ branch_id: normalizedBranchId })
         .eq("id", invitationId);
     }
 

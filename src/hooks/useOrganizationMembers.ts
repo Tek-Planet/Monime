@@ -88,8 +88,21 @@ export function useOrganizationMembers() {
     }
   }, [user, business?.id])
 
-  const inviteMember = async (email: string, accessiblePages: string[], branchId?: string | null) => {
-    if (!business?.id || !user) return
+  const normalizeBranchId = (branchId?: string | null): string | null => {
+    if (typeof branchId !== 'string') return null
+    const trimmed = branchId.trim()
+    return trimmed && trimmed !== 'hq' ? trimmed : null
+  }
+
+  const inviteMember = async (
+    email: string,
+    accessiblePages: string[],
+    branchId?: string | null
+  ): Promise<boolean> => {
+    if (!business?.id || !user) return false
+
+    const normalizedEmail = email.trim().toLowerCase()
+    const normalizedBranchId = normalizeBranchId(branchId)
 
     try {
       // Check for existing invitation
@@ -97,7 +110,7 @@ export function useOrganizationMembers() {
         .from('organization_invitations')
         .select('id, status')
         .eq('business_id', business.id)
-        .eq('email', email)
+        .eq('email', normalizedEmail)
         .maybeSingle()
 
       let invitationId: string
@@ -108,7 +121,7 @@ export function useOrganizationMembers() {
           .from('organization_invitations')
           .update({
             accessible_pages: accessiblePages,
-            branch_id: branchId ?? null,
+            branch_id: normalizedBranchId,
             status: 'pending',
             expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
           })
@@ -122,9 +135,9 @@ export function useOrganizationMembers() {
           .from('organization_invitations')
           .insert({
             business_id: business.id,
-            email,
+            email: normalizedEmail,
             accessible_pages: accessiblePages,
-            branch_id: branchId ?? null,
+            branch_id: normalizedBranchId,
             invited_by: user.id
           })
           .select('id')
@@ -137,7 +150,7 @@ export function useOrganizationMembers() {
       // Trigger email invite via Edge Function, passing branchId for later member creation
       const redirectTo = `${window.location.origin}/auth?type=invite`
       const { data: fnData, error: fnError } = await supabase.functions.invoke('send-invitation', {
-        body: { invitationId, redirectTo, branchId },
+        body: { invitationId, redirectTo, branchId: normalizedBranchId },
       })
 
       if (fnError) {
@@ -150,9 +163,11 @@ export function useOrganizationMembers() {
       }
 
       await fetchInvitations()
+      return true
     } catch (error: any) {
       console.error('Error inviting member:', error)
       toast.error(error.message || 'Failed to create invitation')
+      return false
     }
   }
 
@@ -160,7 +175,7 @@ export function useOrganizationMembers() {
     try {
       const { error } = await supabase
         .from('organization_members')
-        .update({ branch_id: branchId })
+        .update({ branch_id: normalizeBranchId(branchId) })
         .eq('id', memberId)
 
       if (error) throw error
