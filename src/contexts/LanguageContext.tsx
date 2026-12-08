@@ -21,6 +21,7 @@ const translations = {
     "nav.sales": "Sales",
     "nav.expenses": "Expenses",
     "nav.suppliers": "Suppliers",
+    "nav.produce_purchases": "Produce Purchases",
     "nav.reports": "Reports",
     "nav.attendance": "Attendance",
     "nav.credit": "Credit & Finance",

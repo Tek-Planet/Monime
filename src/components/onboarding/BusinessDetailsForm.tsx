@@ -27,12 +27,16 @@ import {
   CreditCard,
   BarChart3,
   Truck,
-  CheckCircle2
+  CheckCircle2,
+  Sprout,
+  Wheat
 } from 'lucide-react'
 import { LocationPicker } from '@/components/maps/LocationPicker'
 import { 
   BUSINESS_TYPES, 
   BusinessArchetype, 
+  AGRI_ACTIVITIES,
+  deriveAgriModules,
   getBusinessArchetype, 
   ARCHETYPE_CONFIGS,
   getArchetypeConfig,
@@ -52,6 +56,8 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   Utensils,
   Package,
   Truck,
+  Sprout,
+  Wheat,
 }
 
 interface BusinessDetailsFormProps {
@@ -65,6 +71,8 @@ interface BusinessDetailsFormProps {
     latitude?: number
     longitude?: number
     referralCode?: string
+    agriActivities?: string[]
+    enabledModules?: Record<string, boolean>
   }) => void
   loading?: boolean
   onProgressUpdate?: (percent: number) => void
@@ -74,6 +82,7 @@ export function BusinessDetailsForm({ onComplete, loading = false, onProgressUpd
   const [activeTab, setActiveTab] = useState<'category' | 'details'>('category')
   const [selectedArchetype, setSelectedArchetype] = useState<BusinessArchetype>('retail')
   const [businessType, setBusinessType] = useState('provision_store')
+  const [agriActivities, setAgriActivities] = useState<string[]>(['produce_buying'])
   const [businessName, setBusinessName] = useState('')
   const [address, setAddress] = useState('')
   const [phone, setPhone] = useState('')
@@ -133,7 +142,7 @@ export function BusinessDetailsForm({ onComplete, loading = false, onProgressUpd
   const filteredTypes = BUSINESS_TYPES.filter(t => t.archetype === selectedArchetype)
   const currentTypeConfig = BUSINESS_TYPES.find(t => t.value === businessType) || filteredTypes[0]
   const archetypeConfig = getArchetypeConfig(businessType || selectedArchetype)
-  const quickAccessModules = getQuickAccessModules(businessType || selectedArchetype)
+  const quickAccessModules = getQuickAccessModules(businessType || selectedArchetype, selectedArchetype === 'agri' ? agriActivities : undefined)
   const isPro = isProfessionalServices(businessType)
 
   const handleArchetypeSelect = (arch: BusinessArchetype) => {
@@ -143,6 +152,18 @@ export function BusinessDetailsForm({ onComplete, loading = false, onProgressUpd
     if (firstType) {
       setBusinessType(firstType.value)
     }
+    if (arch === 'agri' && agriActivities.length === 0) {
+      setAgriActivities(['produce_buying'])
+    }
+  }
+
+  const toggleAgriActivity = (activity: string) => {
+    setAgriActivities(prev => {
+      if (prev.includes(activity)) {
+        return prev.length > 1 ? prev.filter(a => a !== activity) : prev
+      }
+      return [...prev, activity]
+    })
   }
 
   const handleNextToDetails = () => {
@@ -169,6 +190,10 @@ export function BusinessDetailsForm({ onComplete, loading = false, onProgressUpd
       return
     }
 
+    const isAgri = selectedArchetype === 'agri'
+    const finalActivities = isAgri ? agriActivities : []
+    const derived = isAgri ? deriveAgriModules(finalActivities) : undefined
+
     onComplete({
       businessName: businessName.trim(),
       businessType,
@@ -179,6 +204,8 @@ export function BusinessDetailsForm({ onComplete, loading = false, onProgressUpd
       latitude,
       longitude,
       referralCode: referralCode.trim() || undefined,
+      agriActivities: finalActivities,
+      enabledModules: derived ? { ...derived } : {},
     })
   }
 
@@ -284,7 +311,7 @@ export function BusinessDetailsForm({ onComplete, loading = false, onProgressUpd
               <Label className="text-sm font-bold text-foreground block mb-2">
                 1. Select your business category:
               </Label>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {/* Food & Hospitality */}
                 <button
                   type="button"
@@ -374,6 +401,36 @@ export function BusinessDetailsForm({ onComplete, loading = false, onProgressUpd
                     <span className="text-[11px] text-muted-foreground font-medium">Jobs Done, Client Invoices, Active Clients</span>
                   </div>
                 </button>
+
+                {/* Agribusiness */}
+                <button
+                  type="button"
+                  onClick={() => handleArchetypeSelect('agri')}
+                  className={`relative p-4 rounded-xl text-left border-2 transition-all flex flex-col justify-between ${
+                    selectedArchetype === 'agri'
+                      ? 'border-primary bg-primary/5 shadow-md ring-2 ring-primary/20'
+                      : 'border-border/70 hover:border-primary/50 bg-card'
+                  }`}
+                >
+                  {selectedArchetype === 'agri' && (
+                    <div className="absolute top-3 right-3 w-5 h-5 rounded-full bg-primary text-white flex items-center justify-center shadow">
+                      <Check className="w-3 h-3 stroke-[3]" />
+                    </div>
+                  )}
+                  <div>
+                    <div className="w-10 h-10 rounded-xl bg-emerald-600/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center mb-3">
+                      <Sprout className="w-5 h-5" />
+                    </div>
+                    <h3 className="font-bold text-foreground text-sm leading-tight">Agribusiness & Produce</h3>
+                    <p className="text-xs text-muted-foreground mt-1.5 line-clamp-2">
+                      Farming, produce buying, agro-inputs, processing, and bulk distribution.
+                    </p>
+                  </div>
+                  <div className="mt-3 pt-2.5 border-t border-border/40">
+                    <span className="text-[10px] font-semibold text-primary uppercase tracking-wider block">Key Metrics:</span>
+                    <span className="text-[11px] text-muted-foreground font-medium">Produce Bought, Farmer Payables, Stock Units</span>
+                  </div>
+                </button>
               </div>
             </div>
 
@@ -406,6 +463,40 @@ export function BusinessDetailsForm({ onComplete, loading = false, onProgressUpd
                 })}
               </div>
             </div>
+
+            {selectedArchetype === 'agri' && (
+              <div>
+                <Label className="text-sm font-bold text-foreground block mb-1">
+                  3. Select your agribusiness activities:
+                </Label>
+                <p className="text-xs text-muted-foreground mb-2.5">
+                  Choose everything your operation handles to tailor your workspace modules.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {AGRI_ACTIVITIES.map((activity) => {
+                    const active = agriActivities.includes(activity.value)
+                    return (
+                      <button
+                        key={activity.value}
+                        type="button"
+                        onClick={() => toggleAgriActivity(activity.value)}
+                        className={`p-3 rounded-lg border text-left transition-all flex items-start justify-between gap-2 ${
+                          active
+                            ? 'border-emerald-600 bg-emerald-500/10 text-foreground'
+                            : 'border-border/70 bg-card hover:bg-muted/50 text-foreground'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <span className="text-xs font-semibold block leading-tight">{activity.label}</span>
+                          <span className="text-[10px] text-muted-foreground block mt-0.5 leading-snug">{activity.description}</span>
+                        </div>
+                        {active && <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Section 3: Live Personalization Preview Banner */}
             <div className="p-4 rounded-xl bg-gradient-to-r from-primary/10 via-primary/5 to-transparent border border-primary/20 space-y-3">

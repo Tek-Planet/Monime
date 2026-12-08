@@ -1,7 +1,6 @@
-import { TrendingUp, TrendingDown, Users, Package, CreditCard, Utensils, Store, Briefcase, Sparkles, CheckCircle2, Clock } from 'lucide-react'
+import { TrendingUp, TrendingDown, Users, Package, CreditCard, Utensils, Store, CheckCircle2, Clock, Wheat } from 'lucide-react'
 import { LeCurrency } from '@/components/ui/le-currency'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
 import { RevenueChart } from './charts/RevenueChart'
 import { RecentTransactions } from './RecentTransactions'
 import { BirthdayReminders } from './BirthdayReminders'
@@ -13,30 +12,50 @@ import { useSales } from '@/hooks/useSales'
 import { useInventory } from '@/hooks/useInventory'
 import { useInvoices } from '@/hooks/useInvoices'
 import { useCustomers } from '@/hooks/useCustomers'
+import { useProducePurchases } from '@/hooks/useProducePurchases'
+import { useSuppliers } from '@/hooks/useSuppliers'
 import { useLanguage } from '@/contexts/LanguageContext'
 import { useBranchContext } from '@/contexts/BranchContext'
 import { useMemo } from 'react'
 import { Badge } from '@/components/ui/badge'
-import { getBusinessArchetype, ARCHETYPE_CONFIGS, BUSINESS_TYPES, getArchetypeConfig, isProfessionalServices } from '@/lib/businessArchetypes'
+import {
+  getBusinessArchetype,
+  BUSINESS_TYPES,
+  getArchetypeConfig,
+  isProfessionalServices,
+  isAgriBusiness,
+  getAgriDashboardConfig,
+} from '@/lib/businessArchetypes'
 
 export function Dashboard() {
   const { t, language } = useLanguage()
   const { profile, business, loading } = useUserProfile()
   const { selectedBranch, hasBranches } = useBranchContext()
   const businessId = business?.id
+
+  const isAgri = useMemo(
+    () => isAgriBusiness(business?.business_type, business?.agri_activities),
+    [business?.business_type, business?.agri_activities]
+  )
+
   // These hooks now respect selectedBranchId from BranchContext
   const { sales, loading: salesLoading } = useSales(businessId)
   const { inventory, totalValue, loading: inventoryLoading } = useInventory(businessId)
   const { invoices, loading: invoicesLoading } = useInvoices(businessId)
   const { customers, loading: customersLoading } = useCustomers(businessId)
+  const { purchases: producePurchases } = useProducePurchases(businessId, { enabled: isAgri })
+  const { suppliers } = useSuppliers(businessId)
 
   const archetype = useMemo(() => {
-    return getBusinessArchetype(business?.business_type)
-  }, [business?.business_type])
+    return isAgri ? 'agri' : getBusinessArchetype(business?.business_type)
+  }, [isAgri, business?.business_type])
 
   const archetypeConfig = useMemo(() => {
+    if (isAgri) {
+      return getAgriDashboardConfig(business?.agri_activities || [], business?.enabled_modules).config
+    }
     return getArchetypeConfig(business?.business_type)
-  }, [business?.business_type])
+  }, [isAgri, business?.agri_activities, business?.enabled_modules, business?.business_type])
 
   const currentTypeOption = BUSINESS_TYPES.find(b => b.value === business?.business_type)
   const isPro = isProfessionalServices(business?.business_type)
@@ -151,6 +170,78 @@ export function Dashboard() {
       ]
     }
 
+    if (archetype === 'agri') {
+      const totalProducePurchased = (producePurchases || []).reduce(
+        (sum, p) => sum + (Number(p.gross_amount) || 0),
+        0
+      )
+      const farmerSuppliers = (suppliers || []).filter(
+        (s) => s.supplier_type === 'farmer' || isAgri
+      )
+      const owedToFarmers = farmerSuppliers.reduce(
+        (sum, s) => sum + Math.max(0, Number(s.current_balance) || 0),
+        0
+      )
+      const farmersWithBalance = farmerSuppliers.filter(
+        (s) => (Number(s.current_balance) || 0) > 0
+      ).length
+      const activeAdvances = farmerSuppliers.reduce(
+        (sum, s) => sum + Math.max(0, Number(s.advance_balance) || 0),
+        0
+      )
+      const farmersWithAdvances = farmerSuppliers.filter(
+        (s) => (Number(s.advance_balance) || 0) > 0
+      ).length
+
+      const rawStockValue = (inventory || [])
+        .filter((i) => i.item_type === 'raw_produce')
+        .reduce(
+          (sum, i) => sum + (Number(i.stock_quantity) || 0) * (Number(i.cost_price ?? i.unit_price) || 0),
+          0
+        )
+      const finishedStockValue = (inventory || [])
+        .filter((i) => i.item_type === 'finished_good' || i.item_type === 'retail_product' || !i.item_type)
+        .reduce(
+          (sum, i) => sum + (Number(i.stock_quantity) || 0) * (Number(i.unit_price) || 0),
+          0
+        )
+
+      return [
+        {
+          title: archetypeConfig.metric1Title,
+          value: formatCurrency(totalProducePurchased),
+          change: `${(producePurchases || []).length} deliveries`,
+          trend: 'up' as const,
+          icon: Wheat,
+          period: archetypeConfig.metric1Period
+        },
+        {
+          title: archetypeConfig.metric2Title,
+          value: formatCurrency(owedToFarmers),
+          change: `${farmersWithBalance} farmers`,
+          trend: owedToFarmers > 0 ? 'down' as const : 'up' as const,
+          icon: Users,
+          period: archetypeConfig.metric2Period
+        },
+        {
+          title: archetypeConfig.metric3Title,
+          value: formatCurrency(activeAdvances),
+          change: `${farmersWithAdvances} advances`,
+          trend: 'up' as const,
+          icon: CreditCard,
+          period: archetypeConfig.metric3Period
+        },
+        {
+          title: archetypeConfig.metric4Title,
+          value: formatCurrency(rawStockValue + finishedStockValue),
+          change: `Raw ${formatCurrency(rawStockValue)} / Fin ${formatCurrency(finishedStockValue)}`,
+          trend: 'up' as const,
+          icon: Package,
+          period: archetypeConfig.metric4Period
+        },
+      ]
+    }
+
     // Default: Provision Store & Retail Goods
     return [
       {
@@ -186,7 +277,7 @@ export function Dashboard() {
         period: archetypeConfig.metric4Period
       },
     ]
-  }, [sales, inventory, invoices, customers, calculatedInventoryValue, business?.currency, business?.business_type, archetype, archetypeConfig, language])
+  }, [sales, inventory, invoices, customers, producePurchases, suppliers, isAgri, isPro, calculatedInventoryValue, business?.currency, archetype, archetypeConfig])
 
   // Only show loading on initial load (all hooks loading), not on return with cached data
   const isInitialLoading = loading && salesLoading && inventoryLoading && invoicesLoading && customersLoading
@@ -246,7 +337,7 @@ export function Dashboard() {
       </div>
 
       {/* Quick Access Module Icons with Archetype Customization */}
-      <MobileQuickAccess businessType={business?.business_type} />
+      <MobileQuickAccess businessType={business?.business_type} agriActivities={business?.agri_activities} />
 
       {/* Staff Attendance Live Bar */}
       <DashboardAttendanceWidget businessId={businessId} />
@@ -264,7 +355,7 @@ export function Dashboard() {
               </div>
             </CardHeader>
             <CardContent className="pt-2 px-7 pb-7">
-              <div className="text-2xl sm:text-3xl font-bold text-foreground mb-2" aria-label={`${metric.title}: ${metric.value}`}>
+              <div className="text-2xl sm:text-3xl font-bold text-foreground mb-2 tabular-nums" aria-label={`${metric.title}: ${metric.value}`}>
                 {metric.value}
               </div>
               <div className="flex items-center text-xs sm:text-sm">

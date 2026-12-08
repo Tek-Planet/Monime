@@ -9,15 +9,18 @@ import {
   Utensils, 
   Briefcase, 
   Clock, 
-  CreditCard 
+  CreditCard,
+  Wheat,
+  Sprout
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useLanguage } from '@/contexts/LanguageContext'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { getQuickAccessModules, isProfessionalServices } from '@/lib/businessArchetypes'
+import { getQuickAccessModules, isProfessionalServices, isAgriBusiness } from '@/lib/businessArchetypes'
 
 interface MobileQuickAccessProps {
   businessType?: string | null
+  agriActivities?: string[] | null
 }
 
 const ICON_MAP = {
@@ -32,22 +35,25 @@ const ICON_MAP = {
   Utensils,
   Package,
   Truck,
+  Wheat,
+  Sprout,
 }
 
-export function MobileQuickAccess({ businessType }: MobileQuickAccessProps) {
+export function MobileQuickAccess({ businessType, agriActivities }: MobileQuickAccessProps) {
   const { t } = useLanguage()
   const navigate = useNavigate()
 
-  const rawModules = getQuickAccessModules(businessType)
+  const rawModules = getQuickAccessModules(businessType, agriActivities)
   const isPro = isProfessionalServices(businessType)
+  const isAgri = isAgriBusiness(businessType, agriActivities)
 
   return (
     <Card className="professional-card border-0 shadow-card">
       <CardHeader className="pb-3 flex flex-row items-center justify-between space-y-0">
         <CardTitle className="text-lg">{t('dashboard.quickAccess')}</CardTitle>
-        {isPro && (
-          <span className="text-[11px] font-semibold text-primary px-2 py-0.5 rounded-full bg-primary/10">
-            Professional Practice
+        {(isPro || isAgri) && (
+          <span className="text-xs font-medium text-primary">
+            {isAgri ? 'Agribusiness Suite' : 'Professional Practice'}
           </span>
         )}
       </CardHeader>

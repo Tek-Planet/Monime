@@ -7,13 +7,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useOrganizationMembers } from '@/hooks/useOrganizationMembers'
 import { useBranchContext } from '@/contexts/BranchContext'
 import { useLanguage } from '@/contexts/LanguageContext'
+import { useUserProfile } from '@/hooks/useUserProfile'
+import { isAgriBusiness } from '@/lib/businessArchetypes'
 
 interface EditMemberAccessModalProps {
   memberId: string
   onClose: () => void
 }
 
-const AVAILABLE_PAGES = [
+const BASE_AVAILABLE_PAGES = [
   { value: 'dashboard', label: 'Dashboard' },
   { value: 'invoices', label: 'Invoices' },
   { value: 'customers', label: 'Customers' },
@@ -30,6 +32,15 @@ export function EditMemberAccessModal({ memberId, onClose }: EditMemberAccessMod
   const { t } = useLanguage()
   const { members, updateMemberAccess, updateMemberBranch } = useOrganizationMembers()
   const { allBranches, hasBranches, branchesEnabled } = useBranchContext()
+  const { business } = useUserProfile()
+  const isAgri = isAgriBusiness(business?.business_type, business?.agri_activities)
+  const availablePages = isAgri
+    ? [
+        ...BASE_AVAILABLE_PAGES.slice(0, 5),
+        { value: 'produce_purchases', label: 'Produce Purchases' },
+        ...BASE_AVAILABLE_PAGES.slice(5),
+      ]
+    : BASE_AVAILABLE_PAGES
   const [selectedPages, setSelectedPages] = useState<string[]>([])
   const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -71,7 +82,7 @@ export function EditMemberAccessModal({ memberId, onClose }: EditMemberAccessMod
   }
 
   const selectAll = () => {
-    setSelectedPages(AVAILABLE_PAGES.map(p => p.value))
+    setSelectedPages(availablePages.map(p => p.value))
   }
 
   const deselectAll = () => {
@@ -136,7 +147,7 @@ export function EditMemberAccessModal({ memberId, onClose }: EditMemberAccessMod
               </div>
             </div>
             <div className="space-y-2 max-h-64 overflow-y-auto border rounded-lg p-3">
-              {AVAILABLE_PAGES.map((page) => (
+              {availablePages.map((page) => (
                 <div key={page.value} className="flex items-center space-x-2">
                   <Checkbox
                     id={`edit-${page.value}`}
@@ -147,7 +158,7 @@ export function EditMemberAccessModal({ memberId, onClose }: EditMemberAccessMod
                     htmlFor={`edit-${page.value}`}
                     className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
                   >
-                    {t(`nav.${page.value}` as any) || page.label}
+                    {t(`nav.${page.value}`) || page.label}
                   </label>
                 </div>
               ))}

@@ -31,13 +31,22 @@ import {
   PaginationPrevious,
 } from "@/components/ui/pagination";
 import { useUserProfile } from "@/hooks/useUserProfile";
+import { isAgriBusiness } from "@/lib/businessArchetypes";
 
 const ITEMS_PER_PAGE = 10;
+
+const ITEM_TYPE_LABELS: Record<string, string> = {
+  raw_produce: "Raw Produce",
+  finished_good: "Finished Good",
+  farm_input: "Farm Input",
+  retail_product: "Retail Product",
+};
 
 const Inventory = () => {
   const { t } = useLanguage();
   const { business, loading: businessLoading } = useUserProfile();
   const businessId = business?.id;
+  const isAgri = isAgriBusiness(business?.business_type, business?.agri_activities);
   const {
     inventory,
     loading,
@@ -53,6 +62,7 @@ const Inventory = () => {
   const [filter, setFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [itemTypeFilter, setItemTypeFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [viewingItem, setViewingItem] = useState<InventoryItem | null>(null);
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
@@ -93,6 +103,11 @@ const Inventory = () => {
         return false;
       }
 
+      // Item type filter
+      if (itemTypeFilter !== "all" && (item.item_type || "retail_product") !== itemTypeFilter) {
+        return false;
+      }
+
       // Search filter
       if (searchQuery) {
         const query = searchQuery.toLowerCase();
@@ -107,7 +122,7 @@ const Inventory = () => {
 
       return true;
     });
-  }, [inventory, filter, categoryFilter, searchQuery, getStockStatus]);
+  }, [inventory, filter, categoryFilter, itemTypeFilter, searchQuery, getStockStatus]);
 
   // Pagination
   const totalPages = Math.ceil(filteredInventory.length / ITEMS_PER_PAGE);
@@ -240,6 +255,26 @@ const Inventory = () => {
             className="pl-9"
           />
         </div>
+        {isAgri && (
+          <Select
+            value={itemTypeFilter}
+            onValueChange={(value) => {
+              setItemTypeFilter(value);
+              setCurrentPage(1);
+            }}
+          >
+            <SelectTrigger className="w-full sm:w-[180px]">
+              <SelectValue placeholder="All Types" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Item Types</SelectItem>
+              <SelectItem value="raw_produce">Raw Produce</SelectItem>
+              <SelectItem value="farm_input">Farm Inputs</SelectItem>
+              <SelectItem value="finished_good">Finished Goods</SelectItem>
+              <SelectItem value="retail_product">Retail Products</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
         <Select value={categoryFilter} onValueChange={handleCategoryChange}>
           <SelectTrigger className="w-full sm:w-[180px]">
             <SelectValue placeholder="All Categories" />
@@ -335,9 +370,15 @@ const Inventory = () => {
                             </Badge>
                           )}
                         </div>
-                        <p className="text-xs sm:text-sm text-muted-foreground">
-                          {item.category ? `${item.category} • ` : ""}Le {(item.unit_price || 0).toLocaleString()}
-                          {item.sku && ` • SKU: ${item.sku}`}
+                        <p className="text-xs sm:text-sm text-muted-foreground tabular-nums">
+                          {[
+                            isAgri && item.item_type ? ITEM_TYPE_LABELS[item.item_type] : null,
+                            item.category || null,
+                            `Le ${(item.unit_price || 0).toLocaleString()}${item.base_unit && item.base_unit !== "unit" ? `/${item.base_unit}` : ""}`,
+                            item.sku ? `SKU: ${item.sku}` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
                           {profitMargin && (
                             <span
                               className={`ml-2 ${parseFloat(profitMargin) > 0 ? "text-prosperity-green" : "text-destructive"}`}
@@ -353,8 +394,10 @@ const Inventory = () => {
                       className="flex items-center justify-between sm:justify-end gap-2 sm:gap-4"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <Badge variant={getStatusColor(status)} className="text-xs whitespace-nowrap">
-                        {item.stock_quantity} {status === "out" ? t("inventory.status.out") : t("inventory.status.stock")}
+                      <Badge variant={getStatusColor(status)} className="text-xs whitespace-nowrap tabular-nums">
+                        {item.stock_quantity}
+                        {item.base_unit && item.base_unit !== "unit" ? ` ${item.base_unit}` : ""}{" "}
+                        {status === "out" ? t("inventory.status.out") : t("inventory.status.stock")}
                       </Badge>
 
                       <div className="flex items-center gap-1">

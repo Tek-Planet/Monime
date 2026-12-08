@@ -1,4 +1,4 @@
-import { LayoutDashboard, FileText, Users, Package, TrendingUp, CreditCard, BarChart3, Settings, Truck, Receipt, Shield, UserCog, Building2, Activity, PieChart, Wallet, Crown, Megaphone, Clock } from 'lucide-react'
+import { LayoutDashboard, FileText, Users, Package, TrendingUp, BarChart3, Settings, Truck, Receipt, Shield, UserCog, Building2, Activity, PieChart, Wallet, Crown, Megaphone, Clock, Wheat } from 'lucide-react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
   Sidebar,
@@ -11,12 +11,13 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@/components/ui/sidebar'
-import { Badge } from '@/components/ui/badge'
 import { useLanguage } from '@/contexts/LanguageContext'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { usePageAccess } from '@/hooks/usePageAccess'
 import { useAdminType } from '@/hooks/useAdminType'
 import { useSubscription } from '@/hooks/useSubscription'
+import { useUserProfile } from '@/hooks/useUserProfile'
+import { isAgriBusiness } from '@/lib/businessArchetypes'
 import logo from '@/assets/logo.png'
 
 const PAGE_ROUTE_MAP: Record<string, string> = {
@@ -33,12 +34,15 @@ const PAGE_ROUTE_MAP: Record<string, string> = {
   'settings': '/settings'
 }
 
-const getMenuItems = (t: (key: string) => string) => [
+const getMenuItems = (t: (key: string) => string, isAgri: boolean) => [
   { title: t('nav.dashboard'), url: '/', icon: LayoutDashboard, pageKey: 'dashboard' },
   { title: t('nav.sales'), url: '/sales', icon: TrendingUp, pageKey: 'sales' },
   { title: t('nav.invoices'), url: '/invoices', icon: FileText, pageKey: 'invoices' },
   { title: t('nav.customers'), url: '/customers', icon: Users, pageKey: 'customers' },
   { title: t('nav.inventory'), url: '/inventory', icon: Package, pageKey: 'inventory' },
+  ...(isAgri
+    ? [{ title: t('nav.produce_purchases'), url: '/produce-purchases', icon: Wheat, pageKey: 'produce_purchases' }]
+    : []),
   { title: t('nav.suppliers'), url: '/suppliers', icon: Truck, pageKey: 'suppliers' },
   { title: t('nav.expenses'), url: '/expenses', icon: Receipt, pageKey: 'expenses' },
   { title: t('nav.attendance') || 'Attendance', url: '/attendance', icon: Clock, pageKey: 'attendance' },
@@ -56,9 +60,11 @@ export function AppSidebar() {
   const { adminType } = useAdminType()
   const hasAdminAccess = adminType === 'system_admin' || adminType === 'ngo_admin'
   const { isPremiumPage, hasPremiumAccess } = useSubscription()
+  const { business } = useUserProfile()
+  const isAgri = isAgriBusiness(business?.business_type, business?.agri_activities)
   const currentPath = location.pathname
   const isCollapsed = state === 'collapsed'
-  const menuItems = getMenuItems(t)
+  const menuItems = getMenuItems(t, isAgri)
 
   const isActive = (path: string) => currentPath === path
 

@@ -175,12 +175,14 @@ export type Database = {
       businesses: {
         Row: {
           address: string | null
+          agri_activities: string[]
           branches_enabled: boolean
           business_name: string
           business_type: string | null
           created_at: string
           currency: string | null
           email: string | null
+          enabled_modules: Json
           id: string
           latitude: number | null
           longitude: number | null
@@ -193,12 +195,14 @@ export type Database = {
         }
         Insert: {
           address?: string | null
+          agri_activities?: string[]
           branches_enabled?: boolean
           business_name: string
           business_type?: string | null
           created_at?: string
           currency?: string | null
           email?: string | null
+          enabled_modules?: Json
           id?: string
           latitude?: number | null
           longitude?: number | null
@@ -211,12 +215,14 @@ export type Database = {
         }
         Update: {
           address?: string | null
+          agri_activities?: string[]
           branches_enabled?: boolean
           business_name?: string
           business_type?: string | null
           created_at?: string
           currency?: string | null
           email?: string | null
+          enabled_modules?: Json
           id?: string
           latitude?: number | null
           longitude?: number | null
@@ -587,14 +593,17 @@ export type Database = {
       inventory: {
         Row: {
           barcode: string | null
+          base_unit: string
           branch_id: string | null
           business_id: string
           category: string | null
           cost_price: number | null
           created_at: string
+          default_grade: string | null
           description: string | null
           id: string
           is_active: boolean | null
+          item_type: string
           location: string | null
           min_stock_level: number | null
           name: string
@@ -607,14 +616,17 @@ export type Database = {
         }
         Insert: {
           barcode?: string | null
+          base_unit?: string
           branch_id?: string | null
           business_id: string
           category?: string | null
           cost_price?: number | null
           created_at?: string
+          default_grade?: string | null
           description?: string | null
           id?: string
           is_active?: boolean | null
+          item_type?: string
           location?: string | null
           min_stock_level?: number | null
           name: string
@@ -627,14 +639,17 @@ export type Database = {
         }
         Update: {
           barcode?: string | null
+          base_unit?: string
           branch_id?: string | null
           business_id?: string
           category?: string | null
           cost_price?: number | null
           created_at?: string
+          default_grade?: string | null
           description?: string | null
           id?: string
           is_active?: boolean | null
+          item_type?: string
           location?: string | null
           min_stock_level?: number | null
           name?: string
@@ -1419,6 +1434,108 @@ export type Database = {
         }
         Relationships: []
       }
+      produce_purchases: {
+        Row: {
+          advance_deducted: number
+          amount_paid: number
+          balance_due: number
+          branch_id: string | null
+          business_id: string
+          conversion_factor: number
+          created_at: string
+          created_by: string | null
+          deduction_pct: number
+          expense_id: string | null
+          grade: string | null
+          gross_amount: number
+          id: string
+          inventory_item_id: string
+          net_payable: number
+          notes: string | null
+          payment_method: string | null
+          payment_status: string
+          purchase_date: string
+          purchase_number: string
+          quantity: number
+          base_quantity: number
+          supplier_id: string
+          unit_name: string
+          unit_price: number
+          updated_at: string
+        }
+        Insert: {
+          advance_deducted?: number
+          amount_paid?: number
+          balance_due: number
+          branch_id?: string | null
+          business_id: string
+          conversion_factor?: number
+          created_at?: string
+          created_by?: string | null
+          deduction_pct?: number
+          expense_id?: string | null
+          grade?: string | null
+          gross_amount: number
+          id?: string
+          inventory_item_id: string
+          net_payable: number
+          notes?: string | null
+          payment_method?: string | null
+          payment_status?: string
+          purchase_date?: string
+          purchase_number: string
+          quantity: number
+          base_quantity: number
+          supplier_id: string
+          unit_name: string
+          unit_price: number
+          updated_at?: string
+        }
+        Update: {
+          advance_deducted?: number
+          amount_paid?: number
+          balance_due?: number
+          branch_id?: string | null
+          business_id?: string
+          conversion_factor?: number
+          created_at?: string
+          created_by?: string | null
+          deduction_pct?: number
+          expense_id?: string | null
+          grade?: string | null
+          gross_amount?: number
+          id?: string
+          inventory_item_id?: string
+          net_payable?: number
+          notes?: string | null
+          payment_method?: string | null
+          payment_status?: string
+          purchase_date?: string
+          purchase_number?: string
+          quantity?: number
+          base_quantity?: number
+          supplier_id?: string
+          unit_name?: string
+          unit_price?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "produce_purchases_inventory_item_id_fkey"
+            columns: ["inventory_item_id"]
+            isOneToOne: false
+            referencedRelation: "inventory"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "produce_purchases_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           biometric_enabled: boolean
@@ -1738,12 +1855,14 @@ export type Database = {
       supplier_payments: {
         Row: {
           amount: number
+          branch_id: string | null
           business_id: string
           created_at: string
           id: string
           notes: string | null
           payment_date: string
           payment_method: string | null
+          produce_purchase_id: string | null
           reference_number: string | null
           supplier_id: string
           updated_at: string
@@ -1751,12 +1870,14 @@ export type Database = {
         }
         Insert: {
           amount: number
+          branch_id?: string | null
           business_id: string
           created_at?: string
           id?: string
           notes?: string | null
           payment_date?: string
           payment_method?: string | null
+          produce_purchase_id?: string | null
           reference_number?: string | null
           supplier_id: string
           updated_at?: string
@@ -1764,12 +1885,14 @@ export type Database = {
         }
         Update: {
           amount?: number
+          branch_id?: string | null
           business_id?: string
           created_at?: string
           id?: string
           notes?: string | null
           payment_date?: string
           payment_method?: string | null
+          produce_purchase_id?: string | null
           reference_number?: string | null
           supplier_id?: string
           updated_at?: string
@@ -1779,44 +1902,77 @@ export type Database = {
       }
       suppliers: {
         Row: {
+          account_name: string | null
+          account_number: string | null
+          advance_balance: number
+          bank_name: string | null
           branch_id: string | null
           business_id: string
           created_at: string
+          crops_or_products: string[]
           current_balance: number | null
+          farm_location: string | null
+          gps_coordinates: Json | null
           id: string
           location: string | null
+          mobile_money_network: string | null
+          mobile_money_number: string | null
           name: string
           notes: string | null
+          payout_method: string | null
           phone: string | null
           product_category: string | null
+          supplier_type: string
           updated_at: string
           user_id: string
         }
         Insert: {
+          account_name?: string | null
+          account_number?: string | null
+          advance_balance?: number
+          bank_name?: string | null
           branch_id?: string | null
           business_id: string
           created_at?: string
+          crops_or_products?: string[]
           current_balance?: number | null
+          farm_location?: string | null
+          gps_coordinates?: Json | null
           id?: string
           location?: string | null
+          mobile_money_network?: string | null
+          mobile_money_number?: string | null
           name: string
           notes?: string | null
+          payout_method?: string | null
           phone?: string | null
           product_category?: string | null
+          supplier_type?: string
           updated_at?: string
           user_id: string
         }
         Update: {
+          account_name?: string | null
+          account_number?: string | null
+          advance_balance?: number
+          bank_name?: string | null
           branch_id?: string | null
           business_id?: string
           created_at?: string
+          crops_or_products?: string[]
           current_balance?: number | null
+          farm_location?: string | null
+          gps_coordinates?: Json | null
           id?: string
           location?: string | null
+          mobile_money_network?: string | null
+          mobile_money_number?: string | null
           name?: string
           notes?: string | null
+          payout_method?: string | null
           phone?: string | null
           product_category?: string | null
+          supplier_type?: string
           updated_at?: string
           user_id?: string
         }
@@ -1826,6 +1982,50 @@ export type Database = {
             columns: ["branch_id"]
             isOneToOne: false
             referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      unit_conversions: {
+        Row: {
+          base_unit: string
+          business_id: string
+          conversion_to_base: number
+          created_at: string
+          id: string
+          inventory_item_id: string | null
+          is_active: boolean
+          unit_name: string
+          updated_at: string
+        }
+        Insert: {
+          base_unit?: string
+          business_id: string
+          conversion_to_base: number
+          created_at?: string
+          id?: string
+          inventory_item_id?: string | null
+          is_active?: boolean
+          unit_name: string
+          updated_at?: string
+        }
+        Update: {
+          base_unit?: string
+          business_id?: string
+          conversion_to_base?: number
+          created_at?: string
+          id?: string
+          inventory_item_id?: string | null
+          is_active?: boolean
+          unit_name?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "unit_conversions_inventory_item_id_fkey"
+            columns: ["inventory_item_id"]
+            isOneToOne: false
+            referencedRelation: "inventory"
             referencedColumns: ["id"]
           },
         ]
@@ -1881,6 +2081,29 @@ export type Database = {
       link_business_to_marketer: {
         Args: { _business_id: string; _referral_code: string }
         Returns: boolean
+      }
+      record_produce_purchase: {
+        Args: {
+          p_advance_deducted?: number
+          p_amount_paid?: number
+          p_branch_id?: string | null
+          p_business_id: string
+          p_conversion_factor?: number
+          p_deduction_pct?: number
+          p_grade?: string | null
+          p_inventory_item_id: string
+          p_notes?: string | null
+          p_payment_method?: string | null
+          p_purchase_date?: string
+          p_purchase_id?: string | null
+          p_purchase_number?: string | null
+          p_quantity: number
+          p_record_expense?: boolean
+          p_supplier_id: string
+          p_unit_name: string
+          p_unit_price?: number
+        }
+        Returns: Database["public"]["Tables"]["produce_purchases"]["Row"]
       }
       user_branch_id: { Args: { _user_id: string }; Returns: string }
       user_has_branch_access: {

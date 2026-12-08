@@ -1,4 +1,81 @@
-export type BusinessArchetype = 'food' | 'retail' | 'service';
+export type BusinessArchetype = 'food' | 'retail' | 'service' | 'agri';
+
+export type AgriActivity =
+  | 'farming'
+  | 'input_supply'
+  | 'produce_buying'
+  | 'processing'
+  | 'distribution'
+  | 'retail'
+  | 'agricultural_services';
+
+export interface AgriActivityOption {
+  value: AgriActivity;
+  label: string;
+  description: string;
+}
+
+export const AGRI_ACTIVITIES: AgriActivityOption[] = [
+  {
+    value: 'farming',
+    label: 'Farming & Cultivation',
+    description: 'Crop farming, livestock, harvest tracking & farm inputs',
+  },
+  {
+    value: 'input_supply',
+    label: 'Agro-Input Supply',
+    description: 'Seeds, fertilizers, feed, tools & farm equipment sales',
+  },
+  {
+    value: 'produce_buying',
+    label: 'Produce Buying / Aggregation',
+    description: 'Buying raw produce from farmers with unit conversions & payouts',
+  },
+  {
+    value: 'processing',
+    label: 'Processing & Milling',
+    description: 'Converting raw produce into packaged or value-added goods',
+  },
+  {
+    value: 'distribution',
+    label: 'Wholesale & Distribution',
+    description: 'Bulk produce aggregation, warehousing & off-taker supply',
+  },
+  {
+    value: 'retail',
+    label: 'Agri Retail & Market',
+    description: 'Selling fresh produce, processed goods & retail packs',
+  },
+  {
+    value: 'agricultural_services',
+    label: 'Agricultural Services',
+    description: 'Mechanization, spraying, transport & agronomic advisory',
+  },
+];
+
+export interface AgriEnabledModules {
+  produce_purchases: boolean;
+  farmers: boolean;
+  unit_conversions: boolean;
+  farm_inputs: boolean;
+  processing: boolean;
+  sales: boolean;
+  invoices: boolean;
+}
+
+export function deriveAgriModules(activities: string[] = []): AgriEnabledModules {
+  const has = (a: AgriActivity) => activities.includes(a);
+  const hasNone = activities.length === 0;
+  return {
+    produce_purchases: hasNone || has('produce_buying') || has('processing') || has('distribution') || has('farming'),
+    farmers: hasNone || has('produce_buying') || has('farming') || has('processing') || has('distribution') || has('agricultural_services'),
+    unit_conversions: true,
+    farm_inputs: hasNone || has('farming') || has('input_supply') || has('agricultural_services'),
+    processing: has('processing'),
+    sales: hasNone || has('retail') || has('distribution') || has('input_supply') || has('agricultural_services') || has('farming'),
+    invoices: hasNone || has('distribution') || has('input_supply') || has('agricultural_services') || has('retail'),
+  };
+}
 
 export interface BusinessTypeOption {
   value: string;
@@ -206,6 +283,59 @@ export const BUSINESS_TYPES: BusinessTypeOption[] = [
     starterCategories: ['Standard Services', 'Custom Projects', 'Hourly Work', 'Consultations', 'Repairs & Maintenance', 'Special Packages'],
     defaultUnits: ['Job', 'Hour', 'Project', 'Deliverable', 'Day'],
   },
+
+  // Agribusiness & Value Chain
+  {
+    value: 'agribusiness',
+    label: 'Agribusiness & Produce Hub',
+    archetype: 'agri',
+    description: 'Produce buying, farming, agro-inputs, processing, and bulk distribution',
+    iconName: 'Sprout',
+    starterCategories: [
+      'Raw Produce & Crops',
+      'Grains & Cereals',
+      'Cash Crops (Cocoa/Coffee/Cashew)',
+      'Roots, Tubers & Vegetables',
+      'Processed & Packaged Goods',
+      'Seeds & Planting Materials',
+      'Fertilizers & Agro-Chemicals',
+      'Animal Feed & Livestock',
+      'Packaging & Sacks',
+    ],
+    defaultUnits: ['kg', '50kg Bag', '100kg Bag', 'Tonne', 'Litre', 'Crate', 'Bag'],
+  },
+  {
+    value: 'agro_input_dealer',
+    label: 'Agro-Input & Farm Supply',
+    archetype: 'agri',
+    description: 'Seeds, fertilizers, crop protection, tools, and vet supplies',
+    iconName: 'Sprout',
+    starterCategories: [
+      'Seeds & Seedlings',
+      'Fertilizers & Soil Boosters',
+      'Crop Protection & Chemicals',
+      'Farm Tools & Equipment',
+      'Animal Feed & Vet Supplies',
+      'Irrigation & Packaging',
+    ],
+    defaultUnits: ['kg', '50kg Bag', 'Litre', 'Pack', 'Bottle', 'Piece'],
+  },
+  {
+    value: 'produce_aggregator',
+    label: 'Produce Aggregation & Trading',
+    archetype: 'agri',
+    description: 'Farmer sourcing, crop grading, bulking, and commodity off-take',
+    iconName: 'Wheat',
+    starterCategories: [
+      'Raw Produce & Crops',
+      'Cocoa & Coffee Beans',
+      'Rice, Maize & Grains',
+      'Palm Oil & Kernels',
+      'Cassava & Tubers',
+      'Jute Bags & Packaging',
+    ],
+    defaultUnits: ['kg', '50kg Bag', '62.5kg Bag', '100kg Bag', 'Tonne', 'Litre'],
+  },
 ];
 
 export function getBusinessTypeOption(businessType?: string | null): BusinessTypeOption | undefined {
@@ -229,6 +359,8 @@ export function getCategoriesForBusinessType(
       baseCategories = ['Main Dishes', 'Sides & Extras', 'Drinks & Beverages', 'Appetizers & Starters', 'Specials', 'Desserts', 'Kitchen Stock'];
     } else if (archetype === 'service') {
       baseCategories = ['Standard Services', 'Custom Projects', 'Hourly Work', 'Consultations', 'Materials & Supplies'];
+    } else if (archetype === 'agri') {
+      baseCategories = ['Raw Produce & Crops', 'Grains & Cereals', 'Cash Crops', 'Processed & Packaged Goods', 'Seeds & Fertilizers', 'Agro-Chemicals', 'Packaging & Sacks'];
     } else {
       baseCategories = ['General Goods', 'Fast Moving Items', 'Specialty Items', 'Accessories', 'Household'];
     }
@@ -264,12 +396,37 @@ export function getUnitsForBusinessType(businessType?: string | null): string[] 
   if (archetype === 'service') {
     return ['Job', 'Session', 'Hour', 'Service', 'Project', 'Day', 'Visit', 'Other'];
   }
+  if (archetype === 'agri') {
+    return ['kg', '50kg Bag', '100kg Bag', 'Tonne', 'Litre', 'Crate', 'Piece', 'Other'];
+  }
   return ['Piece', 'Unit', 'Pack', 'Box', 'Carton', 'Bag', 'Set', 'Kg', 'Litre', 'Other'];
+}
+
+export function isAgriBusiness(
+  businessType?: string | null,
+  agriActivities?: string[] | null
+): boolean {
+  if (Array.isArray(agriActivities) && agriActivities.length > 0) return true;
+  if (!businessType) return false;
+  const typeLower = businessType.toLowerCase().trim();
+  return (
+    typeLower === 'agri' ||
+    typeLower === 'agribusiness' ||
+    typeLower.includes('agri') ||
+    typeLower.includes('agro') ||
+    typeLower.includes('farm') ||
+    typeLower.includes('produce')
+  );
 }
 
 export function getBusinessArchetype(businessType?: string | null): BusinessArchetype {
   if (!businessType) return 'retail';
   const typeLower = businessType.toLowerCase().trim();
+
+  // Agribusiness check
+  if (isAgriBusiness(typeLower)) {
+    return 'agri';
+  }
 
   // Food & Hospitality check
   if (
@@ -406,6 +563,29 @@ export const ARCHETYPE_CONFIGS: Record<BusinessArchetype, ArchetypeConfig> = {
       { title: 'Add Service Rate', description: 'Create new service offering', route: '/inventory', icon: 'Briefcase' },
     ],
   },
+  agri: {
+    archetype: 'agri',
+    title: 'Agribusiness & Produce Hub',
+    badge: 'Agribusiness & Value Chain',
+    tagline: 'Built for farmer sourcing, unit conversions, produce stock, and agribusiness sales',
+    itemsLabel: 'Produce & Farm Stock',
+    salesLabel: 'Produce & Input Sales',
+    unitsLabel: 'kg / Bags / Tonnes / Litres',
+    metric1Title: 'Produce Purchased',
+    metric1Period: 'total farmer intake value',
+    metric2Title: 'Owed to Farmers',
+    metric2Period: 'outstanding farmer balances',
+    metric3Title: 'Active Advances',
+    metric3Period: 'outstanding farmer advances',
+    metric4Title: 'Raw vs. Finished Stock',
+    metric4Period: 'produce & finished valuation',
+    quickActions: [
+      { title: 'Buy Produce', description: 'Record farmer harvest delivery', route: '/produce-purchases', icon: 'Wheat' },
+      { title: 'Farmers & Suppliers', description: 'Manage farmer profiles & payouts', route: '/suppliers', icon: 'Truck' },
+      { title: 'Produce Stock', description: 'Raw produce, inputs & finished goods', route: '/inventory', icon: 'Package' },
+      { title: 'Record Sale', description: 'Sell produce or farm inputs', route: '/sales', icon: 'TrendingUp' },
+    ],
+  },
 };
 
 export function isProfessionalServices(businessType?: string | null): boolean {
@@ -427,12 +607,40 @@ export function isProfessionalServices(businessType?: string | null): boolean {
 export interface QuickAccessModuleItem {
   label: string;
   description: string;
-  iconName: 'FileText' | 'TrendingUp' | 'Users' | 'Briefcase' | 'Clock' | 'Receipt' | 'CreditCard' | 'BarChart3' | 'Utensils' | 'Package' | 'Truck';
+  iconName: 'FileText' | 'TrendingUp' | 'Users' | 'Briefcase' | 'Clock' | 'Receipt' | 'CreditCard' | 'BarChart3' | 'Utensils' | 'Package' | 'Truck' | 'Wheat' | 'Sprout';
   route: string;
   color: string;
 }
 
-export function getQuickAccessModules(businessType?: string | null): QuickAccessModuleItem[] {
+export function getAgriDashboardConfig(
+  agriActivities: string[] = [],
+  _enabledModules?: Partial<AgriEnabledModules> | null
+): {
+  config: ArchetypeConfig;
+  modules: QuickAccessModuleItem[];
+  derivedModules: AgriEnabledModules;
+} {
+  const derivedModules = deriveAgriModules(agriActivities);
+  const config = ARCHETYPE_CONFIGS.agri;
+
+  const modules: QuickAccessModuleItem[] = [
+    { label: 'Buy Produce', description: 'Record farmer harvest & conversions', iconName: 'Wheat', route: '/produce-purchases', color: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' },
+    { label: 'Farmers', description: 'Farmer profiles, crops & payouts', iconName: 'Users', route: '/suppliers', color: 'bg-amber-500/10 text-amber-700 dark:text-amber-400' },
+    { label: 'Produce Stock', description: 'Raw crops, inputs & finished stock', iconName: 'Package', route: '/inventory', color: 'bg-blue-500/10 text-blue-700 dark:text-blue-400' },
+    { label: 'Sales', description: 'Sell produce, inputs & goods', iconName: 'TrendingUp', route: '/sales', color: 'bg-teal-500/10 text-teal-700 dark:text-teal-400' },
+    { label: 'Invoices', description: 'Buyer & off-taker invoices', iconName: 'FileText', route: '/invoices', color: 'bg-orange-500/10 text-orange-700 dark:text-orange-400' },
+    { label: 'Expenses', description: 'Farm, transport & logistics costs', iconName: 'Receipt', route: '/expenses', color: 'bg-red-500/10 text-red-700 dark:text-red-400' },
+    { label: 'Buyers', description: 'Off-takers & retail customers', iconName: 'Users', route: '/customers', color: 'bg-violet-500/10 text-violet-700 dark:text-violet-400' },
+    { label: 'Reports', description: 'Harvest, stock & margin reports', iconName: 'BarChart3', route: '/reports', color: 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-400' },
+  ];
+
+  return { config, modules, derivedModules };
+}
+
+export function getQuickAccessModules(
+  businessType?: string | null,
+  agriActivities?: string[] | null
+): QuickAccessModuleItem[] {
   if (isProfessionalServices(businessType)) {
     return [
       { label: 'Client Invoices', description: 'Bill clients for fees, hours & retainers', iconName: 'FileText', route: '/invoices', color: 'bg-amber-500/10 text-amber-600' },
@@ -444,6 +652,10 @@ export function getQuickAccessModules(businessType?: string | null): QuickAccess
       { label: 'Client Receivables', description: 'Client credit lines, retainers & aging bills', iconName: 'CreditCard', route: '/credit', color: 'bg-purple-500/10 text-purple-600' },
       { label: 'Practice Reports', description: 'Billings, revenue & financial performance', iconName: 'BarChart3', route: '/reports', color: 'bg-cyan-500/10 text-cyan-600' },
     ];
+  }
+
+  if (isAgriBusiness(businessType, agriActivities)) {
+    return getAgriDashboardConfig(agriActivities || []).modules;
   }
 
   const archetype = getBusinessArchetype(businessType);

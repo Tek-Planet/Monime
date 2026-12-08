@@ -29,7 +29,7 @@ import { toast } from 'sonner'
 import { useTheme } from 'next-themes'
 import { useQueryClient } from '@tanstack/react-query'
 
-import { BUSINESS_TYPES, getBusinessArchetype, ARCHETYPE_CONFIGS } from '@/lib/businessArchetypes'
+import { BUSINESS_TYPES, AGRI_ACTIVITIES, deriveAgriModules, isAgriBusiness } from '@/lib/businessArchetypes'
 
 const SettingsPage = () => {
   const { t, locale, language: contextLanguage, setLanguage: setContextLanguage } = useLanguage()
@@ -95,7 +95,8 @@ const SettingsPage = () => {
     currency: 'SLL',
     tax_rate: 0,
     latitude: null as number | null,
-    longitude: null as number | null
+    longitude: null as number | null,
+    agri_activities: [] as string[],
   })
 
   // Security form state
@@ -170,7 +171,8 @@ const SettingsPage = () => {
         currency: business.currency || 'SLL',
         tax_rate: Number((business as any).tax_rate) || 0,
         latitude: (business as any).latitude || null,
-        longitude: (business as any).longitude || null
+        longitude: (business as any).longitude || null,
+        agri_activities: Array.isArray(business.agri_activities) ? business.agri_activities : [],
       })
     }
   }, [business])
@@ -246,10 +248,32 @@ const SettingsPage = () => {
     }
   }
 
+  const showAgriSettings = isAgriBusiness(businessForm.business_type, businessForm.agri_activities)
+
+  const toggleSettingsAgriActivity = (activity: string) => {
+    setBusinessForm(prev => {
+      const exists = prev.agri_activities.includes(activity)
+      const next = exists
+        ? prev.agri_activities.filter(a => a !== activity)
+        : [...prev.agri_activities, activity]
+      return { ...prev, agri_activities: next }
+    })
+  }
+
   // Save business function
   const handleSaveBusiness = async () => {
     setIsSaving(true)
     try {
+      const isAgri = isAgriBusiness(businessForm.business_type, businessForm.agri_activities)
+      const activitiesToSave = isAgri
+        ? (businessForm.agri_activities.length > 0 ? businessForm.agri_activities : ['produce_buying'])
+        : []
+      const payload = {
+        ...businessForm,
+        agri_activities: activitiesToSave,
+        enabled_modules: isAgri ? deriveAgriModules(activitiesToSave) : {},
+      }
+
       if (business) {
         // Only allow updates if user is the owner
         if (business.owner_id !== user?.id) {
@@ -260,7 +284,7 @@ const SettingsPage = () => {
         
         const { error } = await supabase
           .from('businesses')
-          .update(businessForm)
+          .update(payload)
           .eq('id', business.id)
 
         if (error) throw error
@@ -283,13 +307,15 @@ const SettingsPage = () => {
         const { error } = await supabase
           .from('businesses')
           .insert([{
-            ...businessForm,
+            ...payload,
             owner_id: user?.id
           }])
 
         if (error) throw error
       }
 
+      queryClient.invalidateQueries({ queryKey: ['user-profile'] })
+      window.dispatchEvent(new CustomEvent('user-data-updated'))
       toast.success(t("settings.businessUpdated"))
     } catch (error) {
       toast.error(t("settings.failedToUpdateBusiness"))
@@ -668,10 +694,49 @@ const SettingsPage = () => {
                             {b.label}
                           </SelectItem>
                         ))}
+                        <div className="px-2 py-1 text-[11px] font-bold text-muted-foreground uppercase tracking-wider mt-2 border-t pt-1.5">
+                          Agribusiness & Value Chain
+                        </div>
+                        {BUSINESS_TYPES.filter(b => b.archetype === 'agri').map(b => (
+                          <SelectItem key={b.value} value={b.value}>
+                            {b.label}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
                 </div>
+
+                {showAgriSettings && (
+                  <div className="p-4 rounded-lg border border-border bg-muted/30 space-y-3">
+                    <div>
+                      <Label className="text-sm font-semibold">Agribusiness Activities</Label>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Select your operational activities to customize your dashboard, produce buying, and stock modules.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                      {AGRI_ACTIVITIES.map((activity) => {
+                        const checked = businessForm.agri_activities.includes(activity.value)
+                        return (
+                          <button
+                            key={activity.value}
+                            type="button"
+                            onClick={() => toggleSettingsAgriActivity(activity.value)}
+                            className={`p-2.5 rounded-md border text-left transition-colors ${
+                              checked
+                                ? 'border-emerald-600 bg-emerald-500/10 text-foreground'
+                                : 'border-border bg-background hover:bg-muted/50 text-muted-foreground'
+                            }`}
+                          >
+                            <div className="text-xs font-semibold text-foreground">{activity.label}</div>
+                            <div className="text-[11px] text-muted-foreground line-clamp-2 mt-0.5">{activity.description}</div>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <Label htmlFor="businessAddress">{t("settings.businessAddress")}</Label>

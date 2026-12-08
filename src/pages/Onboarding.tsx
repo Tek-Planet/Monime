@@ -139,6 +139,8 @@ export default function Onboarding() {
     latitude?: number
     longitude?: number
     referralCode?: string
+    agriActivities?: string[]
+    enabledModules?: Record<string, boolean>
   }) => {
     if (!user || !userDetails) return
 
@@ -171,7 +173,9 @@ export default function Onboarding() {
           email: businessData.email,
           currency: businessData.currency,
           latitude: businessData.latitude,
-          longitude: businessData.longitude
+          longitude: businessData.longitude,
+          agri_activities: businessData.agriActivities || [],
+          enabled_modules: businessData.enabledModules || {},
         }, {
           onConflict: 'owner_id'
         })

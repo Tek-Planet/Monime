@@ -51,6 +51,18 @@ export function ViewInventoryModal({
     }
   }
 
+  const formatItemType = (type?: string) => {
+    switch (type) {
+      case 'raw_produce': return 'Raw Produce'
+      case 'finished_good': return 'Finished Good'
+      case 'farm_input': return 'Farm Input'
+      case 'retail_product': return 'Retail Product'
+      default: return null
+    }
+  }
+
+  const unitSuffix = item.base_unit && item.base_unit !== 'unit' ? ` ${item.base_unit}` : ''
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[95vw] max-w-lg max-h-[85vh] overflow-y-auto">
@@ -66,8 +78,10 @@ export function ViewInventoryModal({
           <div className="flex items-start justify-between gap-4">
             <div className="flex-1">
               <h3 className="text-lg font-semibold">{item.name}</h3>
-              {item.category && (
-                <p className="text-sm text-muted-foreground">{item.category}</p>
+              {(item.category || formatItemType(item.item_type) || item.default_grade) && (
+                <p className="text-sm text-muted-foreground">
+                  {[formatItemType(item.item_type), item.category, item.default_grade].filter(Boolean).join(' · ')}
+                </p>
               )}
             </div>
             <div className="flex flex-col items-end gap-2">
@@ -91,11 +105,11 @@ export function ViewInventoryModal({
             <div className="grid grid-cols-2 gap-3 text-sm">
               <div>
                 <span className="text-muted-foreground">Current Stock:</span>
-                <span className="ml-2 font-semibold">{item.stock_quantity}</span>
+                <span className="ml-2 font-semibold tabular-nums">{item.stock_quantity}{unitSuffix}</span>
               </div>
               <div>
                 <span className="text-muted-foreground">Min Level:</span>
-                <span className="ml-2 font-semibold">{item.min_stock_level || 0}</span>
+                <span className="ml-2 font-semibold tabular-nums">{item.min_stock_level || 0}{unitSuffix}</span>
               </div>
               {item.stock_quantity <= (item.min_stock_level || 0) && item.stock_quantity > 0 && (
                 <div className="col-span-2 flex items-center gap-2 text-warning">

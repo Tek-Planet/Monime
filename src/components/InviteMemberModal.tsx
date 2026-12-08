@@ -8,6 +8,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useOrganizationMembers } from '@/hooks/useOrganizationMembers'
 import { useBranchContext } from '@/contexts/BranchContext'
 import { useLanguage } from '@/contexts/LanguageContext'
+import { useUserProfile } from '@/hooks/useUserProfile'
+import { isAgriBusiness } from '@/lib/businessArchetypes'
 
 interface InviteMemberModalProps {
   open: boolean
@@ -15,7 +17,7 @@ interface InviteMemberModalProps {
   onInviteSent?: () => void
 }
 
-const AVAILABLE_PAGES = [
+const BASE_AVAILABLE_PAGES = [
   { value: 'dashboard', label: 'Dashboard' },
   { value: 'invoices', label: 'Invoices' },
   { value: 'customers', label: 'Customers' },
@@ -32,6 +34,15 @@ export function InviteMemberModal({ open, onOpenChange, onInviteSent }: InviteMe
   const { t } = useLanguage()
   const { inviteMember } = useOrganizationMembers()
   const { allBranches, hasBranches, branchesEnabled } = useBranchContext()
+  const { business } = useUserProfile()
+  const isAgri = isAgriBusiness(business?.business_type, business?.agri_activities)
+  const availablePages = isAgri
+    ? [
+        ...BASE_AVAILABLE_PAGES.slice(0, 5),
+        { value: 'produce_purchases', label: 'Produce Purchases' },
+        ...BASE_AVAILABLE_PAGES.slice(5),
+      ]
+    : BASE_AVAILABLE_PAGES
   const [email, setEmail] = useState('')
   const [selectedPages, setSelectedPages] = useState<string[]>(['dashboard'])
   // FIX: Default to empty to force a selection
@@ -80,7 +91,7 @@ export function InviteMemberModal({ open, onOpenChange, onInviteSent }: InviteMe
   }
 
   const selectAll = () => {
-    setSelectedPages(AVAILABLE_PAGES.map(p => p.value))
+    setSelectedPages(availablePages.map(p => p.value))
   }
 
   const deselectAll = () => {
@@ -144,14 +155,14 @@ export function InviteMemberModal({ open, onOpenChange, onInviteSent }: InviteMe
               </div>
             </div>
             <div className="space-y-2 max-h-64 overflow-y-auto border rounded-lg p-3">
-              {AVAILABLE_PAGES.map((page) => (
+              {availablePages.map((page) => (
                 <div key={page.value} className="flex items-center space-x-2">
                   <Checkbox
                     id={page.value}
                     checked={selectedPages.includes(page.value)}
                     onCheckedChange={() => togglePage(page.value)}
                   />
-                  <label htmlFor={page.value} className="text-sm font-medium leading-none cursor-pointer">{t(`nav.${page.value}` as any) || page.label}</label>
+                  <label htmlFor={page.value} className="text-sm font-medium leading-none cursor-pointer">{t(`nav.${page.value}`) || page.label}</label>
                 </div>
               ))}
             </div>

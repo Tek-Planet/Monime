@@ -22,6 +22,8 @@ interface Business {
   latitude: number | null;
   longitude: number | null;
   branches_enabled: boolean;
+  agri_activities?: string[] | null;
+  enabled_modules?: Record<string, boolean> | null;
 }
 
 interface ProfilePhoto {

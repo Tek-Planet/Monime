@@ -4,6 +4,8 @@ import {
   type LocalInventoryItem, 
   type LocalCustomer, 
   type LocalSupplier, 
+  type LocalUnitConversion,
+  type LocalProducePurchase,
   type LocalSale, 
   type LocalSaleItem, 
   type LocalExpense, 
@@ -78,6 +80,24 @@ export async function cacheAttendance(items: any[]): Promise<void> {
     await offlineDb.attendance.bulkPut(items.map(a => ({ ...a, synced: true, is_offline: false })));
   } catch (err) {
     console.warn('Failed to cache attendance in Dexie:', err);
+  }
+}
+
+export async function cacheUnitConversions(items: LocalUnitConversion[]): Promise<void> {
+  if (!items || items.length === 0) return;
+  try {
+    await offlineDb.unit_conversions.bulkPut(items);
+  } catch (err) {
+    console.warn('Failed to cache unit conversions in Dexie:', err);
+  }
+}
+
+export async function cacheProducePurchases(items: LocalProducePurchase[]): Promise<void> {
+  if (!items || items.length === 0) return;
+  try {
+    await offlineDb.produce_purchases.bulkPut(items.map(p => ({ ...p, synced: true, is_offline: false })));
+  } catch (err) {
+    console.warn('Failed to cache produce purchases in Dexie:', err);
   }
 }
 
@@ -370,14 +390,19 @@ export async function withNetworkTimeout<T>(
 export interface OfflineInventoryInput {
   business_id: string;
   branch_id?: string | null;
+  user_id?: string;
   name: string;
   category?: string | null;
+  item_type?: 'raw_produce' | 'finished_good' | 'farm_input' | 'retail_product';
+  base_unit?: string | null;
+  default_grade?: string | null;
   unit_price: number;
   cost_price?: number | null;
   stock_quantity: number;
   min_stock_level?: number | null;
   supplier?: string | null;
   location?: string | null;
+  is_active?: boolean;
 }
 
 export async function recordOfflineInventory(input: OfflineInventoryInput): Promise<LocalInventoryItem> {
@@ -390,13 +415,16 @@ export async function recordOfflineInventory(input: OfflineInventoryInput): Prom
     branch_id: input.branch_id || null,
     name: input.name,
     category: input.category || null,
+    item_type: input.item_type || 'retail_product',
+    base_unit: input.base_unit || 'unit',
+    default_grade: input.default_grade || null,
     unit_price: input.unit_price,
     cost_price: input.cost_price || null,
     stock_quantity: input.stock_quantity,
     min_stock_level: input.min_stock_level || null,
     supplier: input.supplier || null,
     location: input.location || null,
-    is_active: true,
+    is_active: input.is_active ?? true,
     updated_at: now,
   };
 
@@ -411,15 +439,19 @@ export async function recordOfflineInventory(input: OfflineInventoryInput): Prom
         id,
         business_id: input.business_id,
         branch_id: input.branch_id || null,
+        user_id: input.user_id || '',
         name: input.name,
         category: input.category || null,
+        item_type: input.item_type || 'retail_product',
+        base_unit: input.base_unit || 'unit',
+        default_grade: input.default_grade || null,
         unit_price: input.unit_price,
         cost_price: input.cost_price || null,
         stock_quantity: input.stock_quantity,
         min_stock_level: input.min_stock_level || null,
         supplier: input.supplier || null,
         location: input.location || null,
-        is_active: true,
+        is_active: input.is_active ?? true,
         created_at: now,
         updated_at: now,
       },
@@ -462,6 +494,16 @@ export interface OfflineSupplierInput {
   location?: string | null;
   product_category?: string | null;
   notes?: string | null;
+  supplier_type?: 'general' | 'farmer';
+  farm_location?: string | null;
+  gps_coordinates?: { lat?: number; lng?: number } | null;
+  crops_or_products?: string[];
+  payout_method?: 'cash' | 'mobile_money' | 'bank' | null;
+  mobile_money_number?: string | null;
+  mobile_money_network?: string | null;
+  bank_name?: string | null;
+  account_number?: string | null;
+  account_name?: string | null;
 }
 
 export async function recordOfflineSupplier(input: OfflineSupplierInput): Promise<LocalSupplier> {
@@ -471,9 +513,27 @@ export async function recordOfflineSupplier(input: OfflineSupplierInput): Promis
   const localSupplier: LocalSupplier = {
     id,
     business_id: input.business_id,
+    branch_id: input.branch_id || null,
     name: input.name,
     phone: input.phone || null,
     email: null,
+    location: input.location || null,
+    product_category: input.product_category || null,
+    notes: input.notes || null,
+    supplier_type: input.supplier_type || 'general',
+    farm_location: input.farm_location || null,
+    gps_coordinates: input.gps_coordinates || null,
+    crops_or_products: input.crops_or_products || [],
+    payout_method: input.payout_method || null,
+    mobile_money_number: input.mobile_money_number || null,
+    mobile_money_network: input.mobile_money_network || null,
+    bank_name: input.bank_name || null,
+    account_number: input.account_number || null,
+    account_name: input.account_name || null,
+    current_balance: 0,
+    advance_balance: 0,
+    created_at: now,
+    updated_at: now,
   };
 
   await offlineDb.transaction('rw', [offlineDb.suppliers, offlineDb.outbox], async () => {
@@ -493,6 +553,16 @@ export async function recordOfflineSupplier(input: OfflineSupplierInput): Promis
         location: input.location || null,
         product_category: input.product_category || null,
         notes: input.notes || null,
+        supplier_type: input.supplier_type || 'general',
+        farm_location: input.farm_location || null,
+        gps_coordinates: input.gps_coordinates || null,
+        crops_or_products: input.crops_or_products || [],
+        payout_method: input.payout_method || null,
+        mobile_money_number: input.mobile_money_number || null,
+        mobile_money_network: input.mobile_money_network || null,
+        bank_name: input.bank_name || null,
+        account_number: input.account_number || null,
+        account_name: input.account_name || null,
         created_at: now,
         updated_at: now,
       },
@@ -503,6 +573,138 @@ export async function recordOfflineSupplier(input: OfflineSupplierInput): Promis
   });
 
   return localSupplier;
+}
+
+export interface OfflineProducePurchaseInput {
+  business_id: string;
+  branch_id?: string | null;
+  supplier_id: string;
+  inventory_item_id: string;
+  purchase_date?: string;
+  quantity: number;
+  unit_name: string;
+  conversion_factor: number;
+  unit_price: number;
+  grade?: string | null;
+  deduction_pct?: number;
+  advance_deducted?: number;
+  amount_paid?: number;
+  payment_method?: string | null;
+  notes?: string | null;
+  record_expense?: boolean;
+  supplier_name?: string;
+  item_name?: string;
+  base_unit?: string;
+}
+
+export async function recordOfflineProducePurchase(
+  input: OfflineProducePurchaseInput
+): Promise<LocalProducePurchase> {
+  const id = generateUUID();
+  const now = new Date().toISOString();
+  const purchaseDate = input.purchase_date || now.split('T')[0];
+  const purchaseNumber = `PP-${purchaseDate.replace(/-/g, '')}-${id.slice(0, 5).toUpperCase()}`;
+
+  const conversionFactor = Math.max(0.0001, Number(input.conversion_factor) || 1);
+  const deductionPct = Math.min(100, Math.max(0, Number(input.deduction_pct) || 0));
+  const baseQty = Math.round(input.quantity * conversionFactor * 10000) / 10000;
+  const effectiveQty = input.quantity * (1 - deductionPct / 100);
+  const grossAmount = Math.round(effectiveQty * input.unit_price * 100) / 100;
+
+  const existingSupplier = await offlineDb.suppliers.get(input.supplier_id);
+  const availableAdvance = Math.max(0, Number(existingSupplier?.advance_balance) || 0);
+  const advanceDeducted = Math.min(
+    Math.max(0, Number(input.advance_deducted) || 0),
+    availableAdvance,
+    grossAmount
+  );
+  const netPayable = Math.max(0, Math.round((grossAmount - advanceDeducted) * 100) / 100);
+  const amountPaid = Math.min(Math.max(0, Number(input.amount_paid) || 0), netPayable);
+  const balanceDue = Math.max(0, Math.round((netPayable - amountPaid) * 100) / 100);
+  const paymentStatus: 'unpaid' | 'partial' | 'paid' =
+    balanceDue === 0 ? 'paid' : amountPaid > 0 ? 'partial' : 'unpaid';
+
+  const localPurchase: LocalProducePurchase = {
+    id,
+    business_id: input.business_id,
+    branch_id: input.branch_id || null,
+    supplier_id: input.supplier_id,
+    inventory_item_id: input.inventory_item_id,
+    purchase_number: purchaseNumber,
+    purchase_date: purchaseDate,
+    quantity: input.quantity,
+    unit_name: input.unit_name,
+    conversion_factor: conversionFactor,
+    base_quantity: baseQty,
+    unit_price: input.unit_price,
+    grade: input.grade || null,
+    deduction_pct: deductionPct,
+    gross_amount: grossAmount,
+    advance_deducted: advanceDeducted,
+    net_payable: netPayable,
+    amount_paid: amountPaid,
+    balance_due: balanceDue,
+    payment_status: paymentStatus,
+    payment_method: input.payment_method || (amountPaid > 0 ? 'cash' : 'credit'),
+    expense_id: null,
+    notes: input.notes || null,
+    created_at: now,
+    updated_at: now,
+    supplier_name: input.supplier_name,
+    item_name: input.item_name,
+    base_unit: input.base_unit,
+    is_offline: true,
+    synced: false,
+  };
+
+  await offlineDb.transaction(
+    'rw',
+    [offlineDb.produce_purchases, offlineDb.inventory, offlineDb.suppliers, offlineDb.outbox],
+    async () => {
+      await offlineDb.produce_purchases.put(localPurchase);
+
+      // Update local inventory stock & weighted-average cost
+      const invItem = await offlineDb.inventory.get(input.inventory_item_id);
+      if (invItem) {
+        const oldStock = Math.max(0, Number(invItem.stock_quantity) || 0);
+        const oldCost = Math.max(0, Number(invItem.cost_price) || 0);
+        const newStock = oldStock + baseQty;
+        const newCost =
+          newStock > 0
+            ? Math.round(((oldStock * oldCost + grossAmount) / newStock) * 100) / 100
+            : Math.round((grossAmount / Math.max(0.0001, baseQty)) * 100) / 100;
+        await offlineDb.inventory.update(input.inventory_item_id, {
+          stock_quantity: newStock,
+          cost_price: newCost,
+          updated_at: now,
+        });
+      }
+
+      // Update local supplier balance & advance_balance
+      if (existingSupplier) {
+        await offlineDb.suppliers.update(input.supplier_id, {
+          current_balance: Math.max(0, (Number(existingSupplier.current_balance) || 0) + balanceDue),
+          advance_balance: Math.max(0, availableAdvance - advanceDeducted),
+          updated_at: now,
+        });
+      }
+
+      await offlineDb.outbox.add({
+        id,
+        entity_type: 'produce_purchase',
+        action: 'INSERT',
+        payload: {
+          ...localPurchase,
+          record_expense: Boolean(input.record_expense),
+        },
+        created_at: now,
+        status: 'pending',
+        retry_count: 0,
+      });
+    }
+  );
+
+  return localPurchase;
 }
 
 export interface OfflineInvoiceInput {
@@ -659,11 +861,31 @@ export async function processOutboxSync(): Promise<SyncResult> {
     console.warn('Error checking unsynced attendance:', e);
   }
 
-  // Find all pending or failed outbox records
-  const pendingActions = await offlineDb.outbox
+  // Find all pending or failed outbox records, ordered by dependency then queue_id
+  const rawPendingActions = await offlineDb.outbox
     .where('status')
     .anyOf(['pending', 'failed'])
     .sortBy('queue_id');
+
+  const priorityMap: Record<OutboxAction['entity_type'], number> = {
+    supplier: 1,
+    customer: 1,
+    inventory: 2,
+    unit_conversion: 3,
+    produce_purchase: 4,
+    supplier_payment: 5,
+    sale: 6,
+    invoice: 6,
+    expense: 6,
+    inventory_stock: 7,
+    attendance: 8,
+  };
+
+  const pendingActions = [...rawPendingActions].sort((a, b) => {
+    const pDiff = (priorityMap[a.entity_type] ?? 9) - (priorityMap[b.entity_type] ?? 9);
+    if (pDiff !== 0) return pDiff;
+    return (a.queue_id ?? 0) - (b.queue_id ?? 0);
+  });
 
   if (!pendingActions || pendingActions.length === 0) {
     return { success: 0, failed: 0, total: 0, errors: [] };
@@ -859,15 +1081,20 @@ export async function processOutboxSync(): Promise<SyncResult> {
         await offlineDb.outbox.delete(action.queue_id);
         successCount++;
       } else if (action.entity_type === 'inventory' && action.action === 'INSERT') {
-        const { error: invError } = await supabase.from('inventory').insert(action.payload);
+        const payload = action.payload as Record<string, unknown>;
+        const userId = (payload.user_id as string) || (await supabase.auth.getUser()).data.user?.id || '';
+        const { error: invError } = await supabase.from('inventory').insert({
+          ...(payload as Record<string, unknown>),
+          user_id: userId,
+        } as never);
         if (invError && invError.code !== '23505' && !isTableMissingOrIgnorableError(invError)) {
           throw invError;
         }
         await offlineDb.outbox.delete(action.queue_id);
         successCount++;
       } else if (action.entity_type === 'inventory_stock' && action.action === 'UPDATE') {
-        const { id, newQuantity } = action.payload || {};
-        if (id) {
+        const { id, newQuantity } = (action.payload || {}) as { id?: string; newQuantity?: number };
+        if (id && typeof newQuantity === 'number') {
           const { error: stockError } = await supabase
             .from('inventory')
             .update({ stock_quantity: newQuantity, updated_at: new Date().toISOString() })
@@ -879,19 +1106,71 @@ export async function processOutboxSync(): Promise<SyncResult> {
         await offlineDb.outbox.delete(action.queue_id);
         successCount++;
       } else if (action.entity_type === 'supplier' && action.action === 'INSERT') {
-        const { error: supError } = await supabase.from('suppliers').insert(action.payload);
+        const payload = action.payload as Record<string, unknown>;
+        const userId = (payload.user_id as string) || (await supabase.auth.getUser()).data.user?.id || '';
+        const { error: supError } = await supabase.from('suppliers').insert({
+          ...payload,
+          user_id: userId,
+        } as never);
         if (supError && supError.code !== '23505' && !isTableMissingOrIgnorableError(supError)) {
           throw supError;
         }
         await offlineDb.outbox.delete(action.queue_id);
         successCount++;
+      } else if (action.entity_type === 'unit_conversion' && action.action === 'INSERT') {
+        const { error: convError } = await supabase.from('unit_conversions').insert(action.payload as never);
+        if (convError && convError.code !== '23505' && !isTableMissingOrIgnorableError(convError)) {
+          throw convError;
+        }
+        await offlineDb.outbox.delete(action.queue_id);
+        successCount++;
+      } else if (action.entity_type === 'produce_purchase' && action.action === 'INSERT') {
+        const p = action.payload as unknown as LocalProducePurchase & { record_expense?: boolean };
+        const { error: ppError } = await supabase.rpc('record_produce_purchase', {
+          p_business_id: p.business_id,
+          p_supplier_id: p.supplier_id,
+          p_inventory_item_id: p.inventory_item_id,
+          p_quantity: p.quantity,
+          p_unit_name: p.unit_name,
+          p_conversion_factor: p.conversion_factor,
+          p_unit_price: p.unit_price,
+          p_branch_id: p.branch_id || null,
+          p_purchase_date: p.purchase_date,
+          p_grade: p.grade || null,
+          p_deduction_pct: p.deduction_pct || 0,
+          p_advance_deducted: p.advance_deducted || 0,
+          p_amount_paid: p.amount_paid || 0,
+          p_payment_method: p.payment_method || 'credit',
+          p_notes: p.notes || null,
+          p_purchase_number: p.purchase_number,
+          p_purchase_id: p.id,
+          p_record_expense: Boolean(p.record_expense),
+        });
+        if (ppError && ppError.code !== '23505' && !isTableMissingOrIgnorableError(ppError)) {
+          throw ppError;
+        }
+        await offlineDb.produce_purchases.update(p.id, { synced: true, is_offline: false });
+        await offlineDb.outbox.delete(action.queue_id);
+        successCount++;
+      } else if (action.entity_type === 'supplier_payment' && action.action === 'INSERT') {
+        const payload = action.payload as Record<string, unknown>;
+        const userId = (payload.user_id as string) || (await supabase.auth.getUser()).data.user?.id || '';
+        const { error: payError } = await supabase.from('supplier_payments').insert({
+          ...payload,
+          user_id: userId,
+        } as never);
+        if (payError && payError.code !== '23505' && !isTableMissingOrIgnorableError(payError)) {
+          throw payError;
+        }
+        await offlineDb.outbox.delete(action.queue_id);
+        successCount++;
       } else if (action.entity_type === 'invoice' && action.action === 'INSERT') {
-        const { error: invError } = await supabase.from('invoices').insert(action.payload);
+        const { error: invError } = await supabase.from('invoices').insert(action.payload as never);
         if (invError && invError.code !== '23505' && !isTableMissingOrIgnorableError(invError)) {
           throw invError;
         }
         if (action.items_payload && action.items_payload.length > 0) {
-          const { error: itemsError } = await supabase.from('invoice_items').insert(action.items_payload);
+          const { error: itemsError } = await supabase.from('invoice_items').insert(action.items_payload as never);
           if (itemsError && !isTableMissingOrIgnorableError(itemsError)) {
             console.warn('Error syncing invoice items:', itemsError);
           }
