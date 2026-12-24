@@ -26,6 +26,7 @@ const BASE_AVAILABLE_PAGES = [
   { value: 'expenses', label: 'Expenses' },
   { value: 'suppliers', label: 'Suppliers' },
   { value: 'attendance', label: 'Attendance' },
+  { value: 'wallet', label: 'Business Wallet (Payouts)' },
   { value: 'credit', label: 'Credit' },
   { value: 'reports', label: 'Reports' }
 ]

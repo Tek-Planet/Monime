@@ -22,16 +22,18 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from "@/components/ui/pagination";
-import { Wheat, Search, Eye, DollarSign, Scale, Package, CreditCard, Plus, Wallet, Layers } from "lucide-react";
+import { Wheat, Search, Eye, DollarSign, Scale, Package, CreditCard, Plus, Wallet, Layers, Send } from "lucide-react";
 import { format } from "date-fns";
 import { useProducePurchases, type ProducePurchase } from "@/hooks/useProducePurchases";
 import { usePurchaseAllocations } from "@/hooks/useProduceSettlements";
 import { useSuppliers, type Supplier } from "@/hooks/useSuppliers";
 import { useUserProfile } from "@/hooks/useUserProfile";
+import { usePageAccess } from "@/hooks/usePageAccess";
 import { RecordProducePurchaseModal } from "@/components/agribusiness/RecordProducePurchaseModal";
 import { UnitConversionsModal } from "@/components/agribusiness/UnitConversionsModal";
 import { RecordFarmerAdvanceModal } from "@/components/agribusiness/RecordFarmerAdvanceModal";
 import { BatchSettleFarmerModal } from "@/components/agribusiness/BatchSettleFarmerModal";
+import { WalletPayoutModal } from "@/components/agribusiness/WalletPayoutModal";
 import { RecordSupplierPaymentModal } from "@/components/RecordSupplierPaymentModal";
 
 const ITEMS_PER_PAGE = 12;
@@ -47,6 +49,8 @@ export default function ProducePurchases() {
 
   const { purchases, loading, refetch } = useProducePurchases(businessId);
   const { suppliers, refetch: refetchSuppliers } = useSuppliers(businessId);
+  const { hasPageAccess } = usePageAccess();
+  const canUseWallet = hasPageAccess("wallet");
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "unpaid" | "partial" | "paid">("all");
@@ -59,6 +63,8 @@ export default function ProducePurchases() {
   const [settlingSupplier, setSettlingSupplier] = useState<Supplier | null>(null);
   const [settlingPurchase, setSettlingPurchase] = useState<ProducePurchase | null>(null);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [walletPayoutPurchase, setWalletPayoutPurchase] = useState<ProducePurchase | null>(null);
+  const [walletPayoutOpen, setWalletPayoutOpen] = useState(false);
 
   const { allocations: receiptAllocations, loading: loadingAllocations } = usePurchaseAllocations(
     businessId,
@@ -682,10 +688,25 @@ export default function ProducePurchases() {
                 )}
               </div>
 
-              <div className="flex gap-2 pt-2">
+              <div className="flex flex-wrap gap-2 pt-2">
                 <Button variant="outline" className="flex-1" onClick={() => setViewingPurchase(null)}>
                   Close
                 </Button>
+                {viewingPurchase.balance_due > 0 && canUseWallet && (
+                  <Button
+                    variant="outline"
+                    className="flex-1"
+                    onClick={() => {
+                      const target = viewingPurchase;
+                      setViewingPurchase(null);
+                      setWalletPayoutPurchase(target);
+                      setWalletPayoutOpen(true);
+                    }}
+                  >
+                    <Send className="h-4 w-4 mr-1" />
+                    Pay via Wallet
+                  </Button>
+                )}
                 {viewingPurchase.balance_due > 0 && (
                   <Button
                     variant="gradient"
@@ -720,6 +741,22 @@ export default function ProducePurchases() {
             }
           }}
           onPaymentRecorded={() => {
+            refetch();
+            refetchSuppliers();
+          }}
+        />
+      )}
+
+      {/* Direct Wallet Payout Modal */}
+      {canUseWallet && walletPayoutPurchase && (
+        <WalletPayoutModal
+          open={walletPayoutOpen}
+          onOpenChange={(next) => {
+            setWalletPayoutOpen(next);
+            if (!next) setWalletPayoutPurchase(null);
+          }}
+          targetPurchase={walletPayoutPurchase}
+          onSubmitted={() => {
             refetch();
             refetchSuppliers();
           }}

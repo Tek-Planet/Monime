@@ -1555,6 +1555,7 @@ export type Database = {
           status: string
           supplier_id: string
           updated_at: string
+          wallet_transaction_id: string | null
         }
         Insert: {
           advance_date?: string
@@ -1574,6 +1575,7 @@ export type Database = {
           status?: string
           supplier_id: string
           updated_at?: string
+          wallet_transaction_id?: string | null
         }
         Update: {
           advance_date?: string
@@ -1593,6 +1595,7 @@ export type Database = {
           status?: string
           supplier_id?: string
           updated_at?: string
+          wallet_transaction_id?: string | null
         }
         Relationships: [
           {
@@ -1671,6 +1674,164 @@ export type Database = {
             columns: ["supplier_payment_id"]
             isOneToOne: false
             referencedRelation: "supplier_payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      business_wallets: {
+        Row: {
+          available_balance: number
+          business_id: string
+          created_at: string
+          currency: string
+          default_provider: string
+          id: string
+          is_active: boolean
+          pending_balance: number
+          total_funded: number
+          total_paid_out: number
+          updated_at: string
+        }
+        Insert: {
+          available_balance?: number
+          business_id: string
+          created_at?: string
+          currency?: string
+          default_provider?: string
+          id?: string
+          is_active?: boolean
+          pending_balance?: number
+          total_funded?: number
+          total_paid_out?: number
+          updated_at?: string
+        }
+        Update: {
+          available_balance?: number
+          business_id?: string
+          created_at?: string
+          currency?: string
+          default_provider?: string
+          id?: string
+          is_active?: boolean
+          pending_balance?: number
+          total_funded?: number
+          total_paid_out?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_wallets_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: true
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      wallet_transactions: {
+        Row: {
+          allocation_payload: Json | null
+          amount: number
+          branch_id: string | null
+          business_id: string
+          confirmed_at: string | null
+          created_at: string
+          currency: string
+          description: string | null
+          direction: string
+          failure_reason: string | null
+          farmer_advance_id: string | null
+          fee_amount: number
+          id: string
+          idempotency_key: string
+          initiated_by: string | null
+          metadata: Json
+          provider: string
+          provider_reference: string | null
+          recipient_account: string | null
+          recipient_channel: string | null
+          recipient_name: string | null
+          recipient_network_or_bank: string | null
+          status: string
+          supplier_id: string | null
+          supplier_payment_id: string | null
+          transaction_type: string
+          updated_at: string
+          wallet_id: string
+        }
+        Insert: {
+          allocation_payload?: Json | null
+          amount: number
+          branch_id?: string | null
+          business_id: string
+          confirmed_at?: string | null
+          created_at?: string
+          currency?: string
+          description?: string | null
+          direction: string
+          failure_reason?: string | null
+          farmer_advance_id?: string | null
+          fee_amount?: number
+          id?: string
+          idempotency_key: string
+          initiated_by?: string | null
+          metadata?: Json
+          provider?: string
+          provider_reference?: string | null
+          recipient_account?: string | null
+          recipient_channel?: string | null
+          recipient_name?: string | null
+          recipient_network_or_bank?: string | null
+          status?: string
+          supplier_id?: string | null
+          supplier_payment_id?: string | null
+          transaction_type: string
+          updated_at?: string
+          wallet_id: string
+        }
+        Update: {
+          allocation_payload?: Json | null
+          amount?: number
+          branch_id?: string | null
+          business_id?: string
+          confirmed_at?: string | null
+          created_at?: string
+          currency?: string
+          description?: string | null
+          direction?: string
+          failure_reason?: string | null
+          farmer_advance_id?: string | null
+          fee_amount?: number
+          id?: string
+          idempotency_key?: string
+          initiated_by?: string | null
+          metadata?: Json
+          provider?: string
+          provider_reference?: string | null
+          recipient_account?: string | null
+          recipient_channel?: string | null
+          recipient_name?: string | null
+          recipient_network_or_bank?: string | null
+          status?: string
+          supplier_id?: string | null
+          supplier_payment_id?: string | null
+          transaction_type?: string
+          updated_at?: string
+          wallet_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wallet_transactions_wallet_id_fkey"
+            columns: ["wallet_id"]
+            isOneToOne: false
+            referencedRelation: "business_wallets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wallet_transactions_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
             referencedColumns: ["id"]
           },
         ]
@@ -2006,6 +2167,7 @@ export type Database = {
           supplier_id: string
           updated_at: string
           user_id: string
+          wallet_transaction_id: string | null
         }
         Insert: {
           amount: number
@@ -2021,6 +2183,7 @@ export type Database = {
           supplier_id: string
           updated_at?: string
           user_id: string
+          wallet_transaction_id?: string | null
         }
         Update: {
           amount?: number
@@ -2036,6 +2199,7 @@ export type Database = {
           supplier_id?: string
           updated_at?: string
           user_id?: string
+          wallet_transaction_id?: string | null
         }
         Relationships: []
       }

@@ -25,6 +25,7 @@ const translations = {
     "nav.reports": "Reports",
     "nav.attendance": "Attendance",
     "nav.credit": "Credit & Finance",
+    "nav.wallet": "Business Wallet",
     "nav.settings": "Settings",
     "nav.mainmenu": "Main Menu",
     "nav.support": "Help & Support",

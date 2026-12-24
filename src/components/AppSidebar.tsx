@@ -29,6 +29,7 @@ const PAGE_ROUTE_MAP: Record<string, string> = {
   'suppliers': '/suppliers',
   'expenses': '/expenses',
   'credit': '/credit',
+  'wallet': '/wallet',
   'reports': '/reports',
   'attendance': '/attendance',
   'settings': '/settings'
@@ -45,6 +46,7 @@ const getMenuItems = (t: (key: string) => string, isAgri: boolean) => [
     : []),
   { title: t('nav.suppliers'), url: '/suppliers', icon: Truck, pageKey: 'suppliers' },
   { title: t('nav.expenses'), url: '/expenses', icon: Receipt, pageKey: 'expenses' },
+  { title: t('nav.wallet') || 'Business Wallet', url: '/wallet', icon: Wallet, pageKey: 'wallet' },
   { title: t('nav.attendance') || 'Attendance', url: '/attendance', icon: Clock, pageKey: 'attendance' },
   // { title: t('nav.credit'), url: '/credit', icon: CreditCard, pageKey: 'credit' },
   { title: t('nav.reports'), url: '/reports', icon: BarChart3, pageKey: 'reports' },
