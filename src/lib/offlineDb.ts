@@ -119,6 +119,45 @@ export interface LocalSupplierPayment {
   synced?: boolean;
 }
 
+export interface LocalFarmerAdvance {
+  id: string;
+  business_id: string;
+  branch_id?: string | null;
+  supplier_id: string;
+  advance_number: string;
+  advance_date: string;
+  amount: number;
+  amount_recovered: number;
+  remaining_balance: number;
+  disbursement_method: 'cash' | 'mobile_money' | 'bank_transfer' | 'cheque' | 'wallet';
+  reference_number?: string | null;
+  purpose?: string | null;
+  status: 'active' | 'partially_recovered' | 'recovered' | 'voided';
+  notes?: string | null;
+  created_by?: string | null;
+  created_at: string;
+  updated_at: string;
+  supplier_name?: string;
+  is_offline?: boolean;
+  synced?: boolean;
+}
+
+export interface LocalPurchasePaymentAllocation {
+  id: string;
+  business_id: string;
+  supplier_id: string;
+  produce_purchase_id: string;
+  supplier_payment_id?: string | null;
+  farmer_advance_id?: string | null;
+  allocation_type: 'payment' | 'advance_deduction';
+  amount: number;
+  notes?: string | null;
+  created_by?: string | null;
+  created_at: string;
+  is_offline?: boolean;
+  synced?: boolean;
+}
+
 export interface LocalSale {
   id: string;
   user_id?: string;
@@ -202,7 +241,9 @@ export interface OutboxAction {
     | 'invoice'
     | 'produce_purchase'
     | 'supplier_payment'
-    | 'unit_conversion';
+    | 'unit_conversion'
+    | 'farmer_advance'
+    | 'produce_settlement';
   action: 'INSERT' | 'UPDATE' | 'DELETE';
   payload: Record<string, unknown>;
   items_payload?: Record<string, unknown>[];
@@ -229,6 +270,8 @@ export class MibuksOfflineDB extends Dexie {
   unit_conversions!: Table<LocalUnitConversion, string>;
   produce_purchases!: Table<LocalProducePurchase, string>;
   supplier_payments!: Table<LocalSupplierPayment, string>;
+  farmer_advances!: Table<LocalFarmerAdvance, string>;
+  purchase_payment_allocations!: Table<LocalPurchasePaymentAllocation, string>;
   outbox!: Table<OutboxAction, number>;
   meta!: Table<LocalMeta, string>;
 
@@ -258,6 +301,11 @@ export class MibuksOfflineDB extends Dexie {
       unit_conversions: 'id, business_id, inventory_item_id, unit_name, is_active',
       produce_purchases: 'id, business_id, branch_id, supplier_id, inventory_item_id, purchase_date, payment_status, created_at, is_offline, synced',
       supplier_payments: 'id, business_id, branch_id, supplier_id, produce_purchase_id, payment_date, created_at, is_offline, synced',
+    });
+
+    this.version(4).stores({
+      farmer_advances: 'id, business_id, branch_id, supplier_id, advance_date, status, created_at, is_offline, synced',
+      purchase_payment_allocations: 'id, business_id, supplier_id, produce_purchase_id, supplier_payment_id, farmer_advance_id, allocation_type, created_at, is_offline, synced',
     });
   }
 }

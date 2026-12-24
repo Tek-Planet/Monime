@@ -9,6 +9,67 @@
 --   6. supplier_payments (linkable produce_purchase_id, member-aware RLS)
 -- ============================================================================
 
+-- 0) Ensure required helper functions exist (no-op if already present)
+DO $$
+BEGIN
+  IF to_regprocedure('public.update_updated_at_column()') IS NULL THEN
+    EXECUTE $exec$
+      CREATE FUNCTION public.update_updated_at_column()
+      RETURNS TRIGGER
+      LANGUAGE plpgsql
+      SECURITY DEFINER
+      SET search_path = ''
+      AS $fn$
+      BEGIN
+        NEW.updated_at = now();
+        RETURN NEW;
+      END;
+      $fn$;
+    $exec$;
+  END IF;
+
+  IF to_regprocedure('public.is_business_member(uuid, uuid)') IS NULL
+     AND to_regclass('public.organization_members') IS NOT NULL THEN
+    EXECUTE $exec$
+      CREATE FUNCTION public.is_business_member(_user_id uuid, _business_id uuid)
+      RETURNS boolean
+      LANGUAGE sql
+      STABLE
+      SECURITY DEFINER
+      SET search_path = public
+      AS $fn$
+        SELECT EXISTS (
+          SELECT 1
+          FROM public.organization_members
+          WHERE user_id = _user_id
+            AND business_id = _business_id
+            AND is_active = true
+        );
+      $fn$;
+    $exec$;
+  END IF;
+
+  IF to_regprocedure('public.is_system_admin(uuid)') IS NULL
+     AND to_regclass('public.user_roles') IS NOT NULL THEN
+    EXECUTE $exec$
+      CREATE FUNCTION public.is_system_admin(_user_id uuid)
+      RETURNS boolean
+      LANGUAGE sql
+      STABLE
+      SECURITY DEFINER
+      SET search_path = public
+      AS $fn$
+        SELECT EXISTS (
+          SELECT 1
+          FROM public.user_roles
+          WHERE user_id = _user_id
+            AND role::text IN ('admin', 'system_admin')
+        );
+      $fn$;
+    $exec$;
+  END IF;
+END $$;
+
 -- 1) Extend businesses
 ALTER TABLE public.businesses
   ADD COLUMN IF NOT EXISTS agri_activities text[] NOT NULL DEFAULT '{}',

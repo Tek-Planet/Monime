@@ -6,6 +6,8 @@ import {
   type LocalSupplier, 
   type LocalUnitConversion,
   type LocalProducePurchase,
+  type LocalFarmerAdvance,
+  type LocalPurchasePaymentAllocation,
   type LocalSale, 
   type LocalSaleItem, 
   type LocalExpense, 
@@ -98,6 +100,24 @@ export async function cacheProducePurchases(items: LocalProducePurchase[]): Prom
     await offlineDb.produce_purchases.bulkPut(items.map(p => ({ ...p, synced: true, is_offline: false })));
   } catch (err) {
     console.warn('Failed to cache produce purchases in Dexie:', err);
+  }
+}
+
+export async function cacheFarmerAdvances(items: LocalFarmerAdvance[]): Promise<void> {
+  if (!items || items.length === 0) return;
+  try {
+    await offlineDb.farmer_advances.bulkPut(items.map(a => ({ ...a, synced: true, is_offline: false })));
+  } catch (err) {
+    console.warn('Failed to cache farmer advances in Dexie:', err);
+  }
+}
+
+export async function cachePaymentAllocations(items: LocalPurchasePaymentAllocation[]): Promise<void> {
+  if (!items || items.length === 0) return;
+  try {
+    await offlineDb.purchase_payment_allocations.bulkPut(items.map(a => ({ ...a, synced: true, is_offline: false })));
+  } catch (err) {
+    console.warn('Failed to cache payment allocations in Dexie:', err);
   }
 }
 
@@ -707,6 +727,310 @@ export async function recordOfflineProducePurchase(
   return localPurchase;
 }
 
+export interface OfflineFarmerAdvanceInput {
+  business_id: string;
+  branch_id?: string | null;
+  supplier_id: string;
+  supplier_name?: string;
+  amount: number;
+  advance_date?: string;
+  disbursement_method?: 'cash' | 'mobile_money' | 'bank_transfer' | 'cheque' | 'wallet';
+  reference_number?: string | null;
+  purpose?: string | null;
+  notes?: string | null;
+}
+
+export async function recordOfflineFarmerAdvance(
+  input: OfflineFarmerAdvanceInput
+): Promise<LocalFarmerAdvance> {
+  const id = generateUUID();
+  const now = new Date().toISOString();
+  const advanceDate = input.advance_date || now.split('T')[0];
+  const advanceNumber = `ADV-${advanceDate.replace(/-/g, '')}-${id.slice(0, 5).toUpperCase()}`;
+  const amount = Math.round(Math.max(0, Number(input.amount) || 0) * 100) / 100;
+
+  const localAdvance: LocalFarmerAdvance = {
+    id,
+    business_id: input.business_id,
+    branch_id: input.branch_id || null,
+    supplier_id: input.supplier_id,
+    advance_number: advanceNumber,
+    advance_date: advanceDate,
+    amount,
+    amount_recovered: 0,
+    remaining_balance: amount,
+    disbursement_method: input.disbursement_method || 'cash',
+    reference_number: input.reference_number || null,
+    purpose: input.purpose || null,
+    status: 'active',
+    notes: input.notes || null,
+    created_at: now,
+    updated_at: now,
+    supplier_name: input.supplier_name,
+    is_offline: true,
+    synced: false,
+  };
+
+  await offlineDb.transaction(
+    'rw',
+    [offlineDb.farmer_advances, offlineDb.suppliers, offlineDb.outbox],
+    async () => {
+      await offlineDb.farmer_advances.put(localAdvance);
+      const supplier = await offlineDb.suppliers.get(input.supplier_id);
+      if (supplier) {
+        await offlineDb.suppliers.update(input.supplier_id, {
+          advance_balance: Math.round(((Number(supplier.advance_balance) || 0) + amount) * 100) / 100,
+          updated_at: now,
+        });
+      }
+      await offlineDb.outbox.add({
+        id,
+        entity_type: 'farmer_advance',
+        action: 'INSERT',
+        payload: { ...localAdvance },
+        created_at: now,
+        status: 'pending',
+        retry_count: 0,
+      });
+    }
+  );
+
+  return localAdvance;
+}
+
+export interface SettlementAllocationInput {
+  produce_purchase_id: string;
+  amount: number;
+}
+
+export interface OfflineProduceSettlementInput {
+  business_id: string;
+  branch_id?: string | null;
+  supplier_id: string;
+  payment_date?: string;
+  payment_amount: number;
+  advance_amount?: number;
+  payment_method?: string;
+  reference_number?: string | null;
+  notes?: string | null;
+  allocations?: SettlementAllocationInput[] | null;
+}
+
+export async function recordOfflineProduceSettlement(
+  input: OfflineProduceSettlementInput
+): Promise<{
+  payment_id: string;
+  cash_applied: number;
+  advance_applied: number;
+  total_applied: number;
+  purchases_updated: number;
+  is_offline: true;
+}> {
+  const paymentId = generateUUID();
+  const now = new Date().toISOString();
+  const paymentDate = input.payment_date || now.split('T')[0];
+
+  let cashApplied = 0;
+  let advanceApplied = 0;
+  let purchasesUpdated = 0;
+
+  await offlineDb.transaction(
+    'rw',
+    [
+      offlineDb.produce_purchases,
+      offlineDb.suppliers,
+      offlineDb.supplier_payments,
+      offlineDb.farmer_advances,
+      offlineDb.purchase_payment_allocations,
+      offlineDb.outbox,
+    ],
+    async () => {
+      const supplier = await offlineDb.suppliers.get(input.supplier_id);
+      let advRemaining = Math.min(
+        Math.max(0, Number(input.advance_amount) || 0),
+        Math.max(0, Number(supplier?.advance_balance) || 0)
+      );
+      let cashRemaining = Math.max(0, Number(input.payment_amount) || 0);
+
+      let targetRows: SettlementAllocationInput[] = [];
+      if (input.allocations && input.allocations.length > 0) {
+        targetRows = input.allocations;
+      } else {
+        const unpaid = await offlineDb.produce_purchases
+          .where('supplier_id')
+          .equals(input.supplier_id)
+          .toArray();
+        targetRows = unpaid
+          .filter((p) => p.business_id === input.business_id && p.balance_due > 0)
+          .sort((a, b) => (a.purchase_date || '').localeCompare(b.purchase_date || '') || a.created_at.localeCompare(b.created_at))
+          .map((p) => ({ produce_purchase_id: p.id, amount: p.balance_due }));
+      }
+
+      const singlePurchaseId = targetRows.length === 1 ? targetRows[0].produce_purchase_id : null;
+
+      for (const target of targetRows) {
+        if (advRemaining + cashRemaining <= 0) break;
+        const purchase = await offlineDb.produce_purchases.get(target.produce_purchase_id);
+        if (!purchase || purchase.balance_due <= 0 || target.amount <= 0) continue;
+
+        const applyTotal = Math.min(target.amount, purchase.balance_due, advRemaining + cashRemaining);
+        const applyAdv = Math.min(advRemaining, applyTotal);
+        const applyCash = Math.min(cashRemaining, Math.max(0, applyTotal - applyAdv));
+
+        if (applyAdv > 0) {
+          let advLeft = applyAdv;
+          const activeAdvs = (
+            await offlineDb.farmer_advances.where('supplier_id').equals(input.supplier_id).toArray()
+          )
+            .filter(
+              (a) =>
+                a.business_id === input.business_id &&
+                (a.status === 'active' || a.status === 'partially_recovered') &&
+                a.remaining_balance > 0
+            )
+            .sort((a, b) => (a.advance_date || '').localeCompare(b.advance_date || ''));
+
+          for (const adv of activeAdvs) {
+            if (advLeft <= 0) break;
+            const take = Math.min(adv.remaining_balance, advLeft);
+            const newRem = Math.max(0, Math.round((adv.remaining_balance - take) * 100) / 100);
+            await offlineDb.farmer_advances.update(adv.id, {
+              amount_recovered: Math.round((adv.amount_recovered + take) * 100) / 100,
+              remaining_balance: newRem,
+              status: newRem === 0 ? 'recovered' : 'partially_recovered',
+              updated_at: now,
+            });
+            await offlineDb.purchase_payment_allocations.put({
+              id: generateUUID(),
+              business_id: input.business_id,
+              supplier_id: input.supplier_id,
+              produce_purchase_id: purchase.id,
+              farmer_advance_id: adv.id,
+              allocation_type: 'advance_deduction',
+              amount: take,
+              notes: `Advance ${adv.advance_number} applied (offline)`,
+              created_at: now,
+              is_offline: true,
+              synced: false,
+            });
+            advLeft = Math.max(0, Math.round((advLeft - take) * 100) / 100);
+          }
+
+          if (advLeft > 0) {
+            await offlineDb.purchase_payment_allocations.put({
+              id: generateUUID(),
+              business_id: input.business_id,
+              supplier_id: input.supplier_id,
+              produce_purchase_id: purchase.id,
+              farmer_advance_id: null,
+              allocation_type: 'advance_deduction',
+              amount: advLeft,
+              notes: 'Advance balance applied (offline)',
+              created_at: now,
+              is_offline: true,
+              synced: false,
+            });
+          }
+        }
+
+        if (applyCash > 0) {
+          await offlineDb.purchase_payment_allocations.put({
+            id: generateUUID(),
+            business_id: input.business_id,
+            supplier_id: input.supplier_id,
+            produce_purchase_id: purchase.id,
+            supplier_payment_id: paymentId,
+            allocation_type: 'payment',
+            amount: applyCash,
+            notes: input.notes || null,
+            created_at: now,
+            is_offline: true,
+            synced: false,
+          });
+        }
+
+        const newAdvDeducted = Math.round((purchase.advance_deducted + applyAdv) * 100) / 100;
+        const newPaid = Math.round((purchase.amount_paid + applyCash) * 100) / 100;
+        const newBalance = Math.max(0, Math.round((purchase.balance_due - applyAdv - applyCash) * 100) / 100);
+        await offlineDb.produce_purchases.update(purchase.id, {
+          advance_deducted: newAdvDeducted,
+          net_payable: Math.max(0, Math.round((purchase.gross_amount - newAdvDeducted) * 100) / 100),
+          amount_paid: newPaid,
+          balance_due: newBalance,
+          payment_status: newBalance === 0 ? 'paid' : newPaid > 0 || newAdvDeducted > 0 ? 'partial' : 'unpaid',
+          updated_at: now,
+        });
+
+        advRemaining = Math.max(0, Math.round((advRemaining - applyAdv) * 100) / 100);
+        cashRemaining = Math.max(0, Math.round((cashRemaining - applyCash) * 100) / 100);
+        advanceApplied = Math.round((advanceApplied + applyAdv) * 100) / 100;
+        cashApplied = Math.round((cashApplied + applyCash) * 100) / 100;
+        purchasesUpdated++;
+      }
+
+      if (cashApplied > 0) {
+        await offlineDb.supplier_payments.put({
+          id: paymentId,
+          business_id: input.business_id,
+          branch_id: input.branch_id || null,
+          supplier_id: input.supplier_id,
+          produce_purchase_id: singlePurchaseId,
+          amount: cashApplied,
+          payment_date: paymentDate,
+          payment_method: input.payment_method || 'cash',
+          reference_number: input.reference_number || null,
+          notes: input.notes || null,
+          created_at: now,
+          is_offline: true,
+          synced: false,
+        });
+      }
+
+      if (supplier) {
+        await offlineDb.suppliers.update(input.supplier_id, {
+          advance_balance: Math.max(0, Math.round(((Number(supplier.advance_balance) || 0) - advanceApplied) * 100) / 100),
+          current_balance: Math.max(
+            0,
+            Math.round(((Number(supplier.current_balance) || 0) - advanceApplied - cashApplied) * 100) / 100
+          ),
+          updated_at: now,
+        });
+      }
+
+      await offlineDb.outbox.add({
+        id: paymentId,
+        entity_type: 'produce_settlement',
+        action: 'INSERT',
+        payload: {
+          payment_id: paymentId,
+          business_id: input.business_id,
+          branch_id: input.branch_id || null,
+          supplier_id: input.supplier_id,
+          payment_date: paymentDate,
+          payment_amount: cashApplied,
+          advance_amount: advanceApplied,
+          payment_method: input.payment_method || 'cash',
+          reference_number: input.reference_number || null,
+          notes: input.notes || null,
+          allocations: input.allocations || null,
+        },
+        created_at: now,
+        status: 'pending',
+        retry_count: 0,
+      });
+    }
+  );
+
+  return {
+    payment_id: paymentId,
+    cash_applied: cashApplied,
+    advance_applied: advanceApplied,
+    total_applied: Math.round((cashApplied + advanceApplied) * 100) / 100,
+    purchases_updated: purchasesUpdated,
+    is_offline: true,
+  };
+}
+
 export interface OfflineInvoiceInput {
   user_id?: string;
   business_id: string;
@@ -872,13 +1196,15 @@ export async function processOutboxSync(): Promise<SyncResult> {
     customer: 1,
     inventory: 2,
     unit_conversion: 3,
-    produce_purchase: 4,
-    supplier_payment: 5,
-    sale: 6,
-    invoice: 6,
-    expense: 6,
-    inventory_stock: 7,
-    attendance: 8,
+    farmer_advance: 4,
+    produce_purchase: 5,
+    produce_settlement: 6,
+    supplier_payment: 7,
+    sale: 8,
+    invoice: 8,
+    expense: 8,
+    inventory_stock: 9,
+    attendance: 10,
   };
 
   const pendingActions = [...rawPendingActions].sort((a, b) => {
@@ -1150,6 +1476,62 @@ export async function processOutboxSync(): Promise<SyncResult> {
           throw ppError;
         }
         await offlineDb.produce_purchases.update(p.id, { synced: true, is_offline: false });
+        await offlineDb.outbox.delete(action.queue_id);
+        successCount++;
+      } else if (action.entity_type === 'farmer_advance' && action.action === 'INSERT') {
+        const adv = action.payload as unknown as LocalFarmerAdvance;
+        const { error: advError } = await supabase.rpc('record_farmer_advance', {
+          p_business_id: adv.business_id,
+          p_supplier_id: adv.supplier_id,
+          p_amount: adv.amount,
+          p_branch_id: adv.branch_id || null,
+          p_advance_date: adv.advance_date,
+          p_disbursement_method: adv.disbursement_method || 'cash',
+          p_reference_number: adv.reference_number || null,
+          p_purpose: adv.purpose || null,
+          p_notes: adv.notes || null,
+          p_advance_number: adv.advance_number,
+          p_advance_id: adv.id,
+        });
+        if (advError && advError.code !== '23505' && !isTableMissingOrIgnorableError(advError)) {
+          throw advError;
+        }
+        await offlineDb.farmer_advances.update(adv.id, { synced: true, is_offline: false });
+        await offlineDb.outbox.delete(action.queue_id);
+        successCount++;
+      } else if (action.entity_type === 'produce_settlement' && action.action === 'INSERT') {
+        const s = action.payload as {
+          payment_id: string;
+          business_id: string;
+          branch_id?: string | null;
+          supplier_id: string;
+          payment_date?: string;
+          payment_amount: number;
+          advance_amount?: number;
+          payment_method?: string;
+          reference_number?: string | null;
+          notes?: string | null;
+          allocations?: SettlementAllocationInput[] | null;
+        };
+        const { error: settleError } = await supabase.rpc('settle_produce_purchases', {
+          p_business_id: s.business_id,
+          p_supplier_id: s.supplier_id,
+          p_branch_id: s.branch_id || null,
+          p_payment_date: s.payment_date || new Date().toISOString().split('T')[0],
+          p_payment_amount: s.payment_amount || 0,
+          p_advance_amount: s.advance_amount || 0,
+          p_payment_method: s.payment_method || 'cash',
+          p_reference_number: s.reference_number || null,
+          p_notes: s.notes || null,
+          p_allocations: s.allocations ? (s.allocations as unknown as never) : null,
+          p_payment_id: s.payment_id,
+        });
+        if (settleError && settleError.code !== '23505' && !isTableMissingOrIgnorableError(settleError)) {
+          throw settleError;
+        }
+        if (s.payment_id) {
+          await offlineDb.supplier_payments.update(s.payment_id, { synced: true, is_offline: false }).catch(() => {});
+        }
         await offlineDb.outbox.delete(action.queue_id);
         successCount++;
       } else if (action.entity_type === 'supplier_payment' && action.action === 'INSERT') {

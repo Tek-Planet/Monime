@@ -8,6 +8,12 @@ export default defineConfig({
     host: "0.0.0.0",
     port: 3000,
     strictPort: true,
+    watch: {
+      ignored: ["**/mobile/**", "**/supabase/**", "**/docs/**", "**/dist/**", "**/.git/**"],
+    },
+  },
+  optimizeDeps: {
+    entries: ["index.html"],
   },
   plugins: [
     react(),

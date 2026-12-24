@@ -22,13 +22,16 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from "@/components/ui/pagination";
-import { Wheat, Search, Eye, DollarSign, Scale, Package, CreditCard, Plus } from "lucide-react";
+import { Wheat, Search, Eye, DollarSign, Scale, Package, CreditCard, Plus, Wallet, Layers } from "lucide-react";
 import { format } from "date-fns";
 import { useProducePurchases, type ProducePurchase } from "@/hooks/useProducePurchases";
+import { usePurchaseAllocations } from "@/hooks/useProduceSettlements";
 import { useSuppliers, type Supplier } from "@/hooks/useSuppliers";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import { RecordProducePurchaseModal } from "@/components/agribusiness/RecordProducePurchaseModal";
 import { UnitConversionsModal } from "@/components/agribusiness/UnitConversionsModal";
+import { RecordFarmerAdvanceModal } from "@/components/agribusiness/RecordFarmerAdvanceModal";
+import { BatchSettleFarmerModal } from "@/components/agribusiness/BatchSettleFarmerModal";
 import { RecordSupplierPaymentModal } from "@/components/RecordSupplierPaymentModal";
 
 const ITEMS_PER_PAGE = 12;
@@ -54,7 +57,16 @@ export default function ProducePurchases() {
   const [preselectedFarmerId, setPreselectedFarmerId] = useState(initialFarmerId);
   const [viewingPurchase, setViewingPurchase] = useState<ProducePurchase | null>(null);
   const [settlingSupplier, setSettlingSupplier] = useState<Supplier | null>(null);
+  const [settlingPurchase, setSettlingPurchase] = useState<ProducePurchase | null>(null);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+
+  const { allocations: receiptAllocations, loading: loadingAllocations } = usePurchaseAllocations(
+    businessId,
+    {
+      purchaseId: viewingPurchase?.id,
+      enabled: Boolean(viewingPurchase),
+    }
+  );
 
   useEffect(() => {
     const paramFarmerId = searchParams.get("farmerId");
@@ -118,6 +130,7 @@ export default function ProducePurchases() {
     const matched = suppliers.find((s) => s.id === purchase.supplier_id);
     if (matched) {
       setSettlingSupplier(matched);
+      setSettlingPurchase(purchase);
       setPaymentModalOpen(true);
     }
   };
@@ -149,6 +162,34 @@ export default function ProducePurchases() {
         </div>
         <div className="flex flex-wrap gap-2 w-full sm:w-auto">
           <UnitConversionsModal />
+          <RecordFarmerAdvanceModal
+            onAdvanceRecorded={() => {
+              refetchSuppliers();
+            }}
+            trigger={
+              <Button variant="outline">
+                <Wallet className="h-4 w-4 mr-2" />
+                Give Advance
+              </Button>
+            }
+          />
+          <BatchSettleFarmerModal
+            supplier={
+              farmerFilter !== "all"
+                ? suppliers.find((s) => s.id === farmerFilter) || null
+                : null
+            }
+            onSettled={() => {
+              refetch();
+              refetchSuppliers();
+            }}
+            trigger={
+              <Button variant="outline">
+                <Layers className="h-4 w-4 mr-2" />
+                Batch Settle
+              </Button>
+            }
+          />
           <RecordProducePurchaseModal
             open={recordOpen}
             onOpenChange={(next) => {
@@ -603,6 +644,44 @@ export default function ProducePurchases() {
                 </div>
               )}
 
+              {/* Payment & Advance Allocations Audit Trail */}
+              <div className="border-t pt-3 space-y-2">
+                <div className="text-xs font-medium text-muted-foreground">
+                  Payment &amp; Advance Allocations
+                </div>
+                {loadingAllocations ? (
+                  <div className="text-xs text-muted-foreground py-1">Loading allocations...</div>
+                ) : receiptAllocations.length === 0 ? (
+                  <div className="text-xs text-muted-foreground py-1">
+                    No individual settlement allocations recorded yet.
+                  </div>
+                ) : (
+                  <div className="space-y-1.5 max-h-[140px] overflow-y-auto">
+                    {receiptAllocations.map((alloc) => (
+                      <div
+                        key={alloc.id}
+                        className="flex items-center justify-between text-xs bg-muted/40 rounded px-2.5 py-1.5 tabular-nums"
+                      >
+                        <div>
+                          <div className="font-medium capitalize">
+                            {alloc.allocation_type === "advance_deduction"
+                              ? `Advance${alloc.advance_number ? ` · ${alloc.advance_number}` : ""}`
+                              : `Payment${alloc.payment_method ? ` · ${alloc.payment_method.replace("_", " ")}` : ""}`}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">
+                            {format(new Date(alloc.payment_date || alloc.created_at), "MMM d, yyyy")}
+                            {alloc.reference_number ? ` · ${alloc.reference_number}` : ""}
+                          </div>
+                        </div>
+                        <span className="font-semibold text-prosperity-green">
+                          -{currencyPrefix} {alloc.amount.toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div className="flex gap-2 pt-2">
                 <Button variant="outline" className="flex-1" onClick={() => setViewingPurchase(null)}>
                   Close
@@ -627,14 +706,18 @@ export default function ProducePurchases() {
         </DialogContent>
       </Dialog>
 
-      {/* Settle Farmer Balance Modal */}
+      {/* Settle Single Delivery / Farmer Balance Modal */}
       {settlingSupplier && (
         <RecordSupplierPaymentModal
           supplier={settlingSupplier}
+          targetPurchase={settlingPurchase}
           open={paymentModalOpen}
           onOpenChange={(open) => {
             setPaymentModalOpen(open);
-            if (!open) setSettlingSupplier(null);
+            if (!open) {
+              setSettlingSupplier(null);
+              setSettlingPurchase(null);
+            }
           }}
           onPaymentRecorded={() => {
             refetch();

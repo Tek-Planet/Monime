@@ -1536,6 +1536,145 @@ export type Database = {
           },
         ]
       }
+      farmer_advances: {
+        Row: {
+          advance_date: string
+          advance_number: string
+          amount: number
+          amount_recovered: number
+          branch_id: string | null
+          business_id: string
+          created_at: string
+          created_by: string | null
+          disbursement_method: string
+          id: string
+          notes: string | null
+          purpose: string | null
+          reference_number: string | null
+          remaining_balance: number
+          status: string
+          supplier_id: string
+          updated_at: string
+        }
+        Insert: {
+          advance_date?: string
+          advance_number: string
+          amount: number
+          amount_recovered?: number
+          branch_id?: string | null
+          business_id: string
+          created_at?: string
+          created_by?: string | null
+          disbursement_method?: string
+          id?: string
+          notes?: string | null
+          purpose?: string | null
+          reference_number?: string | null
+          remaining_balance: number
+          status?: string
+          supplier_id: string
+          updated_at?: string
+        }
+        Update: {
+          advance_date?: string
+          advance_number?: string
+          amount?: number
+          amount_recovered?: number
+          branch_id?: string | null
+          business_id?: string
+          created_at?: string
+          created_by?: string | null
+          disbursement_method?: string
+          id?: string
+          notes?: string | null
+          purpose?: string | null
+          reference_number?: string | null
+          remaining_balance?: number
+          status?: string
+          supplier_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "farmer_advances_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchase_payment_allocations: {
+        Row: {
+          allocation_type: string
+          amount: number
+          business_id: string
+          created_at: string
+          created_by: string | null
+          farmer_advance_id: string | null
+          id: string
+          notes: string | null
+          produce_purchase_id: string
+          supplier_id: string
+          supplier_payment_id: string | null
+        }
+        Insert: {
+          allocation_type: string
+          amount: number
+          business_id: string
+          created_at?: string
+          created_by?: string | null
+          farmer_advance_id?: string | null
+          id?: string
+          notes?: string | null
+          produce_purchase_id: string
+          supplier_id: string
+          supplier_payment_id?: string | null
+        }
+        Update: {
+          allocation_type?: string
+          amount?: number
+          business_id?: string
+          created_at?: string
+          created_by?: string | null
+          farmer_advance_id?: string | null
+          id?: string
+          notes?: string | null
+          produce_purchase_id?: string
+          supplier_id?: string
+          supplier_payment_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_payment_allocations_farmer_advance_id_fkey"
+            columns: ["farmer_advance_id"]
+            isOneToOne: false
+            referencedRelation: "farmer_advances"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_payment_allocations_produce_purchase_id_fkey"
+            columns: ["produce_purchase_id"]
+            isOneToOne: false
+            referencedRelation: "produce_purchases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_payment_allocations_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_payment_allocations_supplier_payment_id_fkey"
+            columns: ["supplier_payment_id"]
+            isOneToOne: false
+            referencedRelation: "supplier_payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           biometric_enabled: boolean
@@ -2082,6 +2221,22 @@ export type Database = {
         Args: { _business_id: string; _referral_code: string }
         Returns: boolean
       }
+      record_farmer_advance: {
+        Args: {
+          p_advance_date?: string
+          p_advance_id?: string | null
+          p_advance_number?: string | null
+          p_amount: number
+          p_branch_id?: string | null
+          p_business_id: string
+          p_disbursement_method?: string
+          p_notes?: string | null
+          p_purpose?: string | null
+          p_reference_number?: string | null
+          p_supplier_id: string
+        }
+        Returns: Database["public"]["Tables"]["farmer_advances"]["Row"]
+      }
       record_produce_purchase: {
         Args: {
           p_advance_deducted?: number
@@ -2104,6 +2259,22 @@ export type Database = {
           p_unit_price?: number
         }
         Returns: Database["public"]["Tables"]["produce_purchases"]["Row"]
+      }
+      settle_produce_purchases: {
+        Args: {
+          p_advance_amount?: number
+          p_allocations?: Json | null
+          p_branch_id?: string | null
+          p_business_id: string
+          p_notes?: string | null
+          p_payment_amount?: number
+          p_payment_date?: string
+          p_payment_id?: string | null
+          p_payment_method?: string
+          p_reference_number?: string | null
+          p_supplier_id: string
+        }
+        Returns: Json
       }
       user_branch_id: { Args: { _user_id: string }; Returns: string }
       user_has_branch_access: {

@@ -16,13 +16,18 @@ import {
   CreditCard,
   Sprout,
   Wheat,
+  Wallet,
+  Layers,
 } from "lucide-react";
 import { formatDistanceToNow, format } from "date-fns";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Supplier } from "@/hooks/useSuppliers";
-import { useProducePurchases } from "@/hooks/useProducePurchases";
+import { useProducePurchases, type ProducePurchase } from "@/hooks/useProducePurchases";
+import { useFarmerAdvances } from "@/hooks/useFarmerAdvances";
 import { RecordSupplierPaymentModal } from "@/components/RecordSupplierPaymentModal";
+import { RecordFarmerAdvanceModal } from "@/components/agribusiness/RecordFarmerAdvanceModal";
+import { BatchSettleFarmerModal } from "@/components/agribusiness/BatchSettleFarmerModal";
 import { formatCategory } from "@/lib/formatCategory";
 import { useLanguage } from "@/contexts/LanguageContext";
 
@@ -65,17 +70,30 @@ export function ViewSupplierModal({
   const [loadingPayments, setLoadingPayments] = useState(false);
   const [loadingExpenses, setLoadingExpenses] = useState(false);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [targetPurchase, setTargetPurchase] = useState<ProducePurchase | null>(null);
+  const [advanceModalOpen, setAdvanceModalOpen] = useState(false);
+  const [batchSettleOpen, setBatchSettleOpen] = useState(false);
   const { t } = useLanguage();
 
   const isFarmer = supplier.supplier_type === "farmer";
 
-  const { purchases: deliveries, loading: loadingDeliveries } = useProducePurchases(
+  const { purchases: deliveries, loading: loadingDeliveries, refetch: refetchDeliveries } = useProducePurchases(
     supplier.business_id,
     {
       supplierId: supplier.id,
       enabled: open && Boolean(supplier.business_id),
     }
   );
+
+  const { advances, loading: loadingAdvances, refetch: refetchAdvances } = useFarmerAdvances(
+    supplier.business_id,
+    {
+      supplierId: supplier.id,
+      enabled: open && Boolean(supplier.business_id),
+    }
+  );
+
+  const unpaidDeliveriesCount = deliveries.filter((d) => d.balance_due > 0).length;
 
   const handleCallSupplier = () => {
     if (supplier.phone) {
@@ -137,7 +155,14 @@ export function ViewSupplierModal({
 
   const handlePaymentRecorded = () => {
     fetchPayments();
+    refetchDeliveries();
+    refetchAdvances();
     onPaymentRecorded?.();
+  };
+
+  const handleOpenPurchasePayment = (purchase: ProducePurchase) => {
+    setTargetPurchase(purchase);
+    setPaymentModalOpen(true);
   };
 
   const formatPaymentMethod = (method: string | null) => {
@@ -184,7 +209,9 @@ export function ViewSupplierModal({
               {(isFarmer || deliveries.length > 0) && (
                 <TabsTrigger value="deliveries">Deliveries ({deliveries.length})</TabsTrigger>
               )}
-              <TabsTrigger value="payments">{t("supplier.payments")}</TabsTrigger>
+              <TabsTrigger value="payments">
+                {isFarmer || advances.length > 0 ? "Payments & Adv." : t("supplier.payments")}
+              </TabsTrigger>
               <TabsTrigger value="expenses">{t("expenses.title")}</TabsTrigger>
             </TabsList>
 
@@ -295,10 +322,39 @@ export function ViewSupplierModal({
                       )}
                     </div>
 
-                    <Button variant="gradient" onClick={() => setPaymentModalOpen(true)}>
-                      <DollarSign className="h-4 w-4 mr-1" />
-                      {t("supplier.recordPayment")}
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      {(isFarmer || unpaidDeliveriesCount > 0) && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setAdvanceModalOpen(true)}
+                        >
+                          <Wallet className="h-4 w-4 mr-1" />
+                          Give Advance
+                        </Button>
+                      )}
+                      {unpaidDeliveriesCount > 0 && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setBatchSettleOpen(true)}
+                        >
+                          <Layers className="h-4 w-4 mr-1" />
+                          Batch Settle
+                        </Button>
+                      )}
+                      <Button
+                        variant="gradient"
+                        size="sm"
+                        onClick={() => {
+                          setTargetPurchase(null);
+                          setPaymentModalOpen(true);
+                        }}
+                      >
+                        <DollarSign className="h-4 w-4 mr-1" />
+                        {t("supplier.recordPayment")}
+                      </Button>
+                    </div>
                   </div>
 
                   {(totalSupplied > 0 || totalPaid > 0) && (
@@ -386,18 +442,30 @@ export function ViewSupplierModal({
                                 )}
                               </TableCell>
                               <TableCell className="text-right">
-                                <Badge
-                                  variant={
-                                    del.payment_status === "paid"
-                                      ? "default"
-                                      : del.payment_status === "partial"
-                                        ? "secondary"
-                                        : "outline"
-                                  }
-                                  className="capitalize text-xs"
-                                >
-                                  {del.payment_status}
-                                </Badge>
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <Badge
+                                    variant={
+                                      del.payment_status === "paid"
+                                        ? "default"
+                                        : del.payment_status === "partial"
+                                          ? "secondary"
+                                          : "outline"
+                                    }
+                                    className="capitalize text-xs"
+                                  >
+                                    {del.payment_status}
+                                  </Badge>
+                                  {del.balance_due > 0 && (
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      className="h-7 px-2 text-xs"
+                                      onClick={() => handleOpenPurchasePayment(del)}
+                                    >
+                                      Pay
+                                    </Button>
+                                  )}
+                                </div>
                               </TableCell>
                             </TableRow>
                           ))}
@@ -408,17 +476,32 @@ export function ViewSupplierModal({
                 </TabsContent>
               )}
 
-              <TabsContent value="payments" className="m-0">
+              <TabsContent value="payments" className="m-0 space-y-6">
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="font-medium flex items-center gap-2">
                       <CreditCard className="h-4 w-4" />
                       {t("supplier.paymentHistory")}
                     </h4>
-                    <Button variant="gradient" size="sm" onClick={() => setPaymentModalOpen(true)}>
-                      <DollarSign className="h-4 w-4 mr-1" />
-                      {t("supplier.recordPayment")}
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      {unpaidDeliveriesCount > 0 && (
+                        <Button variant="outline" size="sm" onClick={() => setBatchSettleOpen(true)}>
+                          <Layers className="h-4 w-4 mr-1" />
+                          Batch Settle
+                        </Button>
+                      )}
+                      <Button
+                        variant="gradient"
+                        size="sm"
+                        onClick={() => {
+                          setTargetPurchase(null);
+                          setPaymentModalOpen(true);
+                        }}
+                      >
+                        <DollarSign className="h-4 w-4 mr-1" />
+                        {t("supplier.recordPayment")}
+                      </Button>
+                    </div>
                   </div>
 
                   {loadingPayments ? (
@@ -426,9 +509,9 @@ export function ViewSupplierModal({
                       <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
                     </div>
                   ) : payments.length === 0 ? (
-                    <div className="text-center py-8 text-muted-foreground">
+                    <div className="text-center py-6 text-muted-foreground">
                       <CreditCard className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                      <p>{t("supplier.noPayments")}</p>
+                      <p className="text-sm">{t("supplier.noPayments")}</p>
                     </div>
                   ) : (
                     <Table>
@@ -455,6 +538,71 @@ export function ViewSupplierModal({
                     </Table>
                   )}
                 </div>
+
+                {(isFarmer || advances.length > 0) && (
+                  <div className="space-y-4 border-t pt-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="font-medium flex items-center gap-2">
+                        <Wallet className="h-4 w-4 text-primary" />
+                        Farmer Advances ({advances.length})
+                      </h4>
+                      <Button variant="outline" size="sm" onClick={() => setAdvanceModalOpen(true)}>
+                        <Wallet className="h-4 w-4 mr-1" />
+                        Give Advance
+                      </Button>
+                    </div>
+
+                    {loadingAdvances ? (
+                      <div className="flex items-center justify-center py-6">
+                        <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary"></div>
+                      </div>
+                    ) : advances.length === 0 ? (
+                      <div className="text-center py-6 text-muted-foreground text-sm">
+                        No advances issued to this farmer yet.
+                      </div>
+                    ) : (
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Date / Ref</TableHead>
+                            <TableHead>Purpose</TableHead>
+                            <TableHead className="text-right">Issued / Left</TableHead>
+                            <TableHead className="text-right">Status</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {advances.map((adv) => (
+                            <TableRow key={adv.id}>
+                              <TableCell>
+                                <div className="text-sm">{format(new Date(adv.advance_date), "MMM d, yyyy")}</div>
+                                <div className="text-xs text-muted-foreground tabular-nums">{adv.advance_number}</div>
+                              </TableCell>
+                              <TableCell className="text-sm text-muted-foreground">
+                                {adv.purpose || formatPaymentMethod(adv.disbursement_method)}
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums text-sm">
+                                <div className="font-medium">Le {adv.amount.toLocaleString()}</div>
+                                {adv.remaining_balance > 0 && (
+                                  <div className="text-xs text-primary">
+                                    Left: Le {adv.remaining_balance.toLocaleString()}
+                                  </div>
+                                )}
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <Badge
+                                  variant={adv.status === "recovered" ? "secondary" : "outline"}
+                                  className="capitalize text-xs"
+                                >
+                                  {adv.status.replace("_", " ")}
+                                </Badge>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    )}
+                  </div>
+                )}
               </TabsContent>
 
               <TabsContent value="expenses" className="m-0">
@@ -516,9 +664,27 @@ export function ViewSupplierModal({
 
       <RecordSupplierPaymentModal
         supplier={supplier}
+        targetPurchase={targetPurchase}
         open={paymentModalOpen}
-        onOpenChange={setPaymentModalOpen}
+        onOpenChange={(next) => {
+          setPaymentModalOpen(next);
+          if (!next) setTargetPurchase(null);
+        }}
         onPaymentRecorded={handlePaymentRecorded}
+      />
+
+      <RecordFarmerAdvanceModal
+        supplier={supplier}
+        open={advanceModalOpen}
+        onOpenChange={setAdvanceModalOpen}
+        onAdvanceRecorded={handlePaymentRecorded}
+      />
+
+      <BatchSettleFarmerModal
+        supplier={supplier}
+        open={batchSettleOpen}
+        onOpenChange={setBatchSettleOpen}
+        onSettled={handlePaymentRecorded}
       />
     </>
   );
