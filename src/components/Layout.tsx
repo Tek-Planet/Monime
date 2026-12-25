@@ -15,11 +15,18 @@ export function Layout() {
 
   // Handle global redirects for third-party checkout integrations (like Monime or Flutterwave)
   useEffect(() => {
-    if (location.pathname === '/payment-success' || location.pathname === '/payment-failure') {
+    if (
+      location.pathname === '/payment-success' ||
+      location.pathname === '/payment-failure' ||
+      location.pathname === '/wallet'
+    ) {
       return
     }
 
     const params = new URLSearchParams(location.search)
+    if (params.has('fund')) {
+      return
+    }
     const subscription = params.get('subscription')
     const payment = params.get('payment')
     const monime = params.get('monime')

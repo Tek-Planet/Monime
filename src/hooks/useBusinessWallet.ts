@@ -95,6 +95,19 @@ export interface WalletPayoutResult {
   already_dispatched?: boolean;
 }
 
+export interface VerifyFundingInput {
+  wallet_tx_id: string;
+  transaction_id?: string;
+}
+
+export interface VerifyFundingResult {
+  verified: boolean;
+  status: WalletTxStatus;
+  already_confirmed?: boolean;
+  message?: string;
+  transaction: WalletTransaction;
+}
+
 function isMissingRelationError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   const e = err as { code?: string; message?: string };
@@ -344,6 +357,34 @@ export function useBusinessWallet(businessId?: string, options?: { enabled?: boo
     },
   });
 
+  const verifyMutation = useMutation({
+    mutationFn: async (input: VerifyFundingInput): Promise<VerifyFundingResult> => {
+      if (!businessId) throw new Error('Business not found');
+      if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+        throw new Error('Internet connection is required to verify payment status.');
+      }
+
+      const { data, error } = await supabase.functions.invoke('wallet-verify', {
+        body: {
+          business_id: businessId,
+          wallet_tx_id: input.wallet_tx_id,
+          transaction_id: input.transaction_id || undefined,
+        },
+      });
+
+      if (error || (data && typeof data === 'object' && 'error' in data)) {
+        const msg = await extractFunctionError(error, data);
+        throw new Error(msg);
+      }
+
+      return data as VerifyFundingResult;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: txQueryKey });
+      queryClient.invalidateQueries({ queryKey: walletQueryKey });
+    },
+  });
+
   return {
     wallet,
     transactions,
@@ -354,6 +395,8 @@ export function useBusinessWallet(businessId?: string, options?: { enabled?: boo
     isFunding: fundMutation.isPending,
     sendPayout: (input: WalletPayoutInput) => payoutMutation.mutateAsync(input),
     isSendingPayout: payoutMutation.isPending,
+    verifyFunding: (input: VerifyFundingInput) => verifyMutation.mutateAsync(input),
+    isVerifying: verifyMutation.isPending,
     refetch: () => {
       queryClient.invalidateQueries({ queryKey: walletQueryKey });
       queryClient.invalidateQueries({ queryKey: txQueryKey });

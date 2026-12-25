@@ -26,8 +26,18 @@ export default function PaymentSuccess() {
   const [countdown, setCountdown] = useState(5);
   const [isPaused, setIsPaused] = useState(false);
 
+  const isWalletFund = searchParams.has("fund");
+
+  // If a wallet funding redirect ever lands here, forward immediately to /wallet
+  useEffect(() => {
+    if (isWalletFund) {
+      navigate(`/wallet?${searchParams.toString()}`, { replace: true });
+    }
+  }, [isWalletFund, searchParams, navigate]);
+
   // Handle Flutterwave verification if transaction_id is present
   useEffect(() => {
+    if (isWalletFund) return;
     if (transactionId && subType === "verify" && status !== "cancelled") {
       let isMounted = true;
       (async () => {
@@ -66,7 +76,7 @@ export default function PaymentSuccess() {
       queryClient.invalidateQueries({ queryKey: ["subscription"] });
       queryClient.invalidateQueries({ queryKey: ["invoices"] });
     }
-  }, [transactionId, txRef, subType, status, queryClient]);
+  }, [isWalletFund, transactionId, txRef, subType, status, queryClient]);
 
   // Countdown timer for automatic redirect to dashboard
   useEffect(() => {

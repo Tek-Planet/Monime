@@ -79,3 +79,7 @@ verify_jwt = true
 
 [functions.wallet-webhook]
 verify_jwt = false
+
+[functions.wallet-verify]
+verify_jwt = true
+

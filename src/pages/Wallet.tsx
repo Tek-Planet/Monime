@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { format } from 'date-fns';
 import {
@@ -53,34 +53,100 @@ export default function WalletPage() {
   const currency = business?.currency || 'SLE';
   const currencyPrefix = currency === 'SLL' || currency === 'SLE' ? 'Le' : currency;
 
-  const { wallet, transactions, loading, isOnline, refetch } = useBusinessWallet(businessId);
+  const { wallet, transactions, loading, isOnline, refetch, verifyFunding, isVerifying } =
+    useBusinessWallet(businessId);
 
   const [filter, setFilter] = useState<LedgerFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [fundOpen, setFundOpen] = useState(false);
   const [payoutOpen, setPayoutOpen] = useState(false);
+  const [verifyingTxId, setVerifyingTxId] = useState<string | null>(null);
+  const handledRedirectRef = useRef(false);
+
+  const handleVerifyFunding = async (walletTxId: string, providerTxId?: string) => {
+    try {
+      setVerifyingTxId(walletTxId);
+      const res = await verifyFunding({
+        wallet_tx_id: walletTxId,
+        transaction_id: providerTxId,
+      });
+
+      if (res.verified || res.status === 'confirmed') {
+        const amt = Number(res.transaction?.amount) || 0;
+        toast({
+          title: 'Wallet funded',
+          description: amt
+            ? `${currencyPrefix} ${amt.toLocaleString()} has been added to your Business Wallet.`
+            : 'Your top-up is confirmed and your balance has been updated.',
+        });
+      } else if (res.status === 'cancelled' || res.status === 'failed') {
+        toast({
+          title: res.status === 'cancelled' ? 'Top-up cancelled' : 'Top-up failed',
+          description: res.message || 'No funds were added to your Business Wallet.',
+          variant: 'destructive',
+        });
+      } else {
+        toast({
+          title: 'Still awaiting confirmation',
+          description: res.message || 'Payment partner has not confirmed this top-up yet. Please check again shortly.',
+        });
+      }
+    } catch (err) {
+      toast({
+        title: 'Verification failed',
+        description: err instanceof Error ? err.message : 'Unable to verify payment status right now.',
+        variant: 'destructive',
+      });
+    } finally {
+      setVerifyingTxId(null);
+    }
+  };
 
   // Handle redirect return from Monime / Flutterwave checkout
   useEffect(() => {
     const fundState = searchParams.get('fund');
-    if (!fundState) return;
-    if (fundState === 'success') {
-      toast({
-        title: 'Top-up payment submitted',
-        description: 'Your wallet balance will update as soon as the payment partner confirms the transfer.',
-      });
-      refetch();
-    } else if (fundState === 'cancelled') {
+    const refId = searchParams.get('ref') || searchParams.get('tx_ref');
+    const flwTxId = searchParams.get('transaction_id') || undefined;
+    const providerStatus = (searchParams.get('status') || '').toLowerCase();
+
+    if (!fundState && !flwTxId) return;
+    if (!businessId || !isOnline || handledRedirectRef.current) return;
+
+    handledRedirectRef.current = true;
+
+    const clearParams = () => {
+      searchParams.delete('fund');
+      searchParams.delete('ref');
+      searchParams.delete('tx_ref');
+      searchParams.delete('transaction_id');
+      searchParams.delete('status');
+      setSearchParams(searchParams, { replace: true });
+    };
+
+    if (refId) {
+      clearParams();
+      void handleVerifyFunding(refId, flwTxId);
+      return;
+    }
+
+    if (fundState === 'cancelled' || providerStatus === 'cancelled') {
       toast({
         title: 'Top-up cancelled',
         description: 'No funds were added to your Business Wallet.',
         variant: 'destructive',
       });
+      clearParams();
+      return;
     }
-    searchParams.delete('fund');
-    searchParams.delete('ref');
-    setSearchParams(searchParams, { replace: true });
-  }, [searchParams, setSearchParams, toast, refetch]);
+
+    toast({
+      title: 'Top-up payment submitted',
+      description: 'Your wallet balance will update as soon as the payment partner confirms the transfer.',
+    });
+    clearParams();
+    refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, businessId, isOnline]);
 
   const filteredTx = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -357,7 +423,30 @@ export default function WalletPage() {
                           {isCredit ? '+' : '-'}
                           {currencyPrefix} {Number(tx.amount).toLocaleString()}
                         </TableCell>
-                        <TableCell>{renderStatusBadge(tx.status)}</TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            {renderStatusBadge(tx.status)}
+                            {tx.transaction_type === 'funding' &&
+                              (tx.status === 'pending' || tx.status === 'processing') &&
+                              isOnline && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 px-2 text-xs"
+                                  disabled={isVerifying || verifyingTxId === tx.id}
+                                  onClick={() => void handleVerifyFunding(tx.id)}
+                                >
+                                  <RefreshCw
+                                    className={`h-3 w-3 mr-1 ${
+                                      verifyingTxId === tx.id ? 'animate-spin' : ''
+                                    }`}
+                                  />
+                                  Verify
+                                </Button>
+                              )}
+                          </div>
+                        </TableCell>
                       </TableRow>
                     );
                   })}
