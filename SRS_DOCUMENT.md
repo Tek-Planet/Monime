@@ -1,8 +1,9 @@
 # Software Requirements Specification (SRS)
 ## MSME Business Management & NGO Funding Platform
 
-**Version:** 1.0  
-**Date:** November 24, 2025  
+**Version:** 2.0  
+**Date:** December 26, 2026  
+**Status:** Updated through Agribusiness Expansion Phase 3 (Phase 4 Planned)  
 **Prepared by:** System Documentation Team
 
 ---
@@ -13,11 +14,15 @@
 2. [System Overview](#2-system-overview)
 3. [User Roles and Access Control](#3-user-roles-and-access-control)
 4. [Functional Requirements - Client Module](#4-functional-requirements---client-module)
+   - [4.13 Agribusiness & Produce Purchases Module (Phases 1–2)](#413-agribusiness--produce-purchases-module-phases-12)
+   - [4.14 Business Wallet & Payment Partner Integration (Phase 3)](#414-business-wallet--payment-partner-integration-phase-3)
+   - [4.15 Offline-First Sync, Multi-Branch & Attendance](#415-offline-first-sync-multi-branch--attendance)
 5. [Functional Requirements - Admin Module](#5-functional-requirements---admin-module)
 6. [Non-Functional Requirements](#6-non-functional-requirements)
 7. [Database Schema](#7-database-schema)
 8. [Security Requirements](#8-security-requirements)
 9. [Integration Requirements](#9-integration-requirements)
+10. [Implementation Status & Phase 4 Roadmap](#10-implementation-status--phase-4-roadmap)
 
 ---
 
@@ -55,12 +60,21 @@ The system is built on a modern web stack:
 - **Routing**: React Router v6
 
 ### 2.2 Key System Components
-1. **Client Module**: Business management tools for MSME owners and team members
+1. **Client Module**: Business management tools for MSME owners and team members (including activity-gated Agribusiness workflows)
 2. **Admin Module**: Administrative tools for System Admins and NGO Admins
-3. **Authentication System**: Multi-role authentication with Supabase Auth
-4. **Database Layer**: PostgreSQL with Row Level Security (RLS)
-5. **File Storage**: Supabase Storage for documents and photos
-6. **Notification System**: Email notifications via Resend API
+3. **Authentication & Security System**: Multi-role authentication with Supabase Auth, granular page-level RBAC, and optional app PIN / biometric lock
+4. **Database Layer**: PostgreSQL with Row Level Security (RLS), accounting triggers, and atomic server-side RPCs
+5. **Offline-First Storage & Sync**: IndexedDB via Dexie (`MibuksOfflineDB` v4) with ordered Outbox replay engine
+6. **File Storage**: Supabase Storage for documents and photos
+7. **Serverless Backend (Edge Functions)**: Supabase Edge Functions for payment partner checkout, wallet funding, outbound payouts, active verification, webhooks, invitations, and notifications
+8. **Notification System**: Email notifications via Resend API and OTP integrations
+
+### 2.3 Platform Architecture Updates (v2.0)
+- **Offline-First Persistence**: Dexie (`MibuksOfflineDB`, currently **v4**) caches core entities and queues mutations (`OutboxAction`) when offline, automatically replaying in dependency order when connectivity returns.
+- **Multi-Branch Support**: Optional branch scoping (`branch_id`) managed via `BranchContext` across sales, inventory, suppliers, produce purchases, advances, and wallet records.
+- **Mobile Packaging**: Capacitor 8 configuration supporting Android/iOS builds, camera, biometric authentication, and app updates.
+- **Activity-Gated Agribusiness Architecture**: Agribusiness features (`Produce Purchases`, farmer fields, unit conversions, advances, settlements) layer additively onto core MiBuks tables so `food`, `retail`, `service`, and `professional_services` businesses remain unaffected.
+- **Multi-Language Expansion**: Support for English (`en`), Krio (`krio`), French (`fr`), Arabic (`ar`), and Hindi (`hi`).
 
 ---
 
@@ -938,6 +952,9 @@ The system is built on a modern web stack:
     - Invoices
     - Customers
     - Suppliers
+    - Produce Purchases *(Agribusiness businesses)*
+    - Attendance
+    - Business Wallet (Payouts) *(default Owner-only unless explicitly granted)*
     - Reports
     - Credit
   - Send invitation email with unique link
@@ -1017,6 +1034,80 @@ The system is built on a modern web stack:
 - Notifications
 - Report headers
 - Email templates
+
+### 4.13 Agribusiness & Produce Purchases Module (Phases 1–2)
+
+> **Status:** Implemented (Phases 1 & 2 complete; Phase 1 migration applied on `Mibuk-Dev`).
+
+#### 4.13.1 Agribusiness Onboarding & Personalization
+**FR-AGRI-001**: The system supports `'agribusiness'` as a business type with multi-select activities stored on `businesses.agri_activities` and derived feature flags on `businesses.enabled_modules`.
+- Supported activities: `farming`, `input_supply`, `produce_buying`, `processing`, `distribution`, `retail`, `agricultural_services`.
+- Activity-gated navigation shows **Produce Purchases** (`/produce-purchases`) and agribusiness workflows only for agribusiness profiles (`isAgriBusiness()`), without affecting `food`, `retail`, `service`, or `professional_services` businesses.
+
+#### 4.13.2 Farmer Profiles (Extended Suppliers)
+**FR-AGRI-002**: Existing `suppliers` are extended additively to represent farmers (`supplier_type = 'farmer'`) alongside general suppliers (`'general'`).
+- **Farmer-Specific Fields**: `farm_location`, `gps_coordinates` (`{ lat, lng }`), `crops_or_products[]`, `payout_method` (`'cash' | 'mobile_money' | 'bank'`), `mobile_money_number`, `mobile_money_network`, `bank_name`, `account_number`, `account_name`.
+- **Separate Balances**: Tracks `current_balance` (owed to farmer for delivered produce) separately from `advance_balance` (unrecovered cash/mobile money/wallet advances issued to the farmer).
+- Farmers do **not** require MiBuks user accounts or logins.
+- **ViewSupplierModal** provides summary balances, **Give Advance**, **Batch Settle**, inline **Pay** on unpaid deliveries, and a **Payments & Adv.** history tab with the **Farmer Advances** table.
+
+#### 4.13.3 Configurable Unit Conversions & Extended Inventory
+**FR-AGRI-003**: Inventory items support agribusiness classification and base unit conversion.
+- Extended `inventory` columns: `item_type` (`'raw_produce' | 'finished_good' | 'farm_input' | 'retail_product'`), `base_unit` (e.g., `kg`, `litre`, `unit`), and `default_grade`.
+- Business-wide and item-specific conversion rules stored in `unit_conversions` (e.g., `1 Cocoa Bag = 62.5 kg`), managed via `UnitConversionsModal`.
+
+#### 4.13.4 Produce Purchases Intake (`/produce-purchases`)
+**FR-AGRI-004**: Authorized users can record farmer harvest deliveries with automatic stock conversion and balance calculation (`RecordProducePurchaseModal`).
+- Calculates `base_quantity = quantity × conversion_factor`, `gross_amount`, optional quality/moisture `deduction_pct`, optional `advance_deducted`, `net_payable`, `amount_paid`, `balance_due`, and `payment_status` (`'unpaid' | 'partial' | 'paid'`).
+- Executed atomically online via `record_produce_purchase` RPC and queued offline via Dexie (`MibuksOfflineDB`).
+- **Non-Duplicating Accounting Rule**: Recording a produce purchase optionally posts an expense once (when enabled). Settling or paying recorded deliveries **only** updates `supplier_payments`, `purchase_payment_allocations`, `produce_purchases`, and `suppliers.current_balance` — it never creates duplicate `expenses` rows.
+
+#### 4.13.5 Farmer Advances, Partial Payments & Batch Settlements (Phase 2)
+**FR-AGRI-005**: Authorized users can issue farmer advances and settle single or multiple deliveries with full allocation tracking.
+- **Farmer Advances (`RecordFarmerAdvanceModal` / `useFarmerAdvances`)**: Records pre-harvest advances in `farmer_advances` via `record_farmer_advance` RPC (and offline queue), incrementing `suppliers.advance_balance`.
+- **Single / Targeted Partial Payments (`RecordSupplierPaymentModal`)**: Supports optional `targetPurchase` prop to record partial or full payment plus advance deduction against a specific delivery.
+- **Batch Settlements (`BatchSettleFarmerModal` / `useProduceSettlements`)**: Settles multiple unpaid/partial deliveries in one transaction using FIFO or manual per-delivery allocation, with optional advance deduction, via `settle_produce_purchases` RPC.
+- **Allocation Audit Trail**: Stored in `purchase_payment_allocations` and displayed inside the Produce Purchase receipt dialog on `/produce-purchases`.
+- Manual **Cash** and **External Bank/Mobile Money** settlement flows remain offline-capable.
+
+### 4.14 Business Wallet & Payment Partner Integration (Phase 3)
+
+> **Status:** Implemented in codebase & compiled (requires Phase 2 & Phase 3 SQL migrations applied and Edge Functions deployed with provider secrets on target Supabase project).
+
+#### 4.14.1 Business Wallet Dashboard (`/wallet`)
+**FR-WALLET-001**: Dedicated Business Wallet page protected by `PageAccessGuard pageKey="wallet"` (Owner-only by default, delegable via `'wallet'` page permission).
+- **KPI Cards**: Available Balance, Reserved / Pending Payouts, Total Funded, Total Paid Out.
+- **Actions**: `Fund Wallet`, `Send Payout`, `Refresh` (live funding/payouts are **online-only**, showing an **Offline Mode** warning banner when disconnected).
+- **Filterable Ledger**: Filters by `All`, `Funding`, `Payouts`, `Advances`, `Pending`, `Failed` with search across recipient, account, partner, reference, and notes, plus status badges and failure reasons.
+- **Inline Verification**: Pending or processing funding rows include a **Verify** button to query the payment partner directly on demand.
+
+#### 4.14.2 Wallet Funding (Monime & Flutterwave)
+**FR-WALLET-002**: Authorized users can top up the business wallet via **Monime** (Sierra Leone `SLE`, minor units, Orange Money / Afrimoney SL) or **Flutterwave** (card / mobile money) via `WalletFundModal`.
+- Creates an idempotent pending transaction via `wallet-fund` Edge Function (`wallet_create_funding_tx` RPC) and redirects to hosted partner checkout (`window.location.assign`).
+- **Checkout Return & Auto-Verification**: Global redirect handling in `Layout.tsx` excludes `/wallet` and `fund=` query parameters so wallet returns stay on `/wallet` (and `PaymentSuccess.tsx` forwards any stray `fund=` return back to `/wallet`), preventing false subscription-upgrade modals. On return, `/wallet` automatically calls the **`wallet-verify`** Edge Function to confirm payment status, reference, currency (`SLL`/`SLE` normalized), and amount before crediting the wallet via `wallet_confirm_funding`.
+
+#### 4.14.3 Direct Farmer / Supplier Payouts
+**FR-WALLET-003**: Authorized users can send outbound mobile money or bank payouts directly from the wallet balance via `WalletPayoutModal` (accessible from `/wallet` and via the **Pay via Wallet** shortcut inside unpaid/partial receipts on `/produce-purchases`).
+- Supports `payout` (single delivery, selected deliveries, or FIFO settlement) and `advance_payout` (farmer advance).
+- Auto-populates recipient channel, network/bank, and account/phone details from the selected `supplier` profile.
+- Enforces available balance validation and optional security PIN confirmation when `usePinLock().pinEnabled` is enabled.
+- Server-side `wallet-payout` Edge Function atomically reserves funds using `wallet_reserve_payout` (`FOR UPDATE` row lock) before dispatching to Monime (`/v1/payouts`) or Flutterwave (`/v3/transfers`).
+- **Settlement Timing & Refund Safety**: `supplier_payments`, `farmer_advances`, and `purchase_payment_allocations` are created **only upon payout confirmation** (`wallet_confirm_payout`). If provider credentials are missing or the payout is rejected/fails, `wallet_fail_payout` releases reserved funds back to `available_balance`.
+- **No Double-Counting**: Wallet top-ups, payouts, advances, and settlements never create duplicate `expenses` rows; `wallet_confirm_payout` checks for the `adjust_supplier_balance_from_payments` trigger before updating `suppliers.current_balance`.
+
+#### 4.14.4 Webhook Reconciliation
+**FR-WALLET-004**: `wallet-webhook` Edge Function (`verify_jwt = false`) processes asynchronous **Monime** and **Flutterwave** events for both funding and payouts.
+- Verifies **Monime** HMAC-SHA256 signatures (`MONIME_WEBHOOK_SECRET`) and **Flutterwave** `verif-hash` (`FLUTTERWAVE_WEBHOOK_HASH`) using constant-time comparison before mutating data.
+- Strictly idempotent: duplicate webhook deliveries or race conditions between `wallet-verify` and `wallet-webhook` will never double-credit or double-debit balances.
+
+### 4.15 Offline-First Sync, Multi-Branch & Attendance
+**FR-PLATFORM-001 (Offline Sync — Dexie v4)**:
+- `MibuksOfflineDB` stores local caches for core records plus agribusiness tables (`unit_conversions`, `produce_purchases`, `supplier_payments`, `farmer_advances`, `purchase_payment_allocations`) and an outbox queue (`OutboxAction`).
+- Ordered dependency replay synchronizes `suppliers` → `inventory` → `produce_purchases` → `farmer_advances` / `produce_settlement` / `supplier_payments` when online.
+- Business Wallet funding and live payouts are strictly online-only; offline Cash/External farmer records continue working normally.
+
+**FR-PLATFORM-002 (Staff Attendance)**:
+- Dedicated `/attendance` module with RLS policies (`20260917000000_staff_attendance_rls_policies.sql`) and page-access gating (`'attendance'`).
 
 ---
 
@@ -2167,8 +2258,25 @@ The system is built on a modern web stack:
   - user_agent
   - created_at
 
+#### 7.1.12 Agribusiness & Business Wallet Tables (Phases 1–3)
+
+##### Extended Existing Tables
+- **businesses** (Phase 1 additions): `agri_activities` (`text[]`), `enabled_modules` (`jsonb`)
+- **suppliers** (Phase 1 additions): `supplier_type` (`'general' | 'farmer'`), `farm_location`, `gps_coordinates` (`jsonb`), `crops_or_products` (`text[]`), `payout_method`, `mobile_money_number`, `mobile_money_network`, `bank_name`, `account_number`, `account_name`, `advance_balance` (`numeric`)
+- **inventory** (Phase 1 additions): `item_type` (`'raw_produce' | 'finished_good' | 'farm_input' | 'retail_product'`), `base_unit`, `default_grade`
+- **supplier_payments** (Phase 1 & 3 additions): `produce_purchase_id` (FK, nullable), `wallet_transaction_id` (FK to `wallet_transactions`, nullable)
+
+##### New Tables
+- **unit_conversions** (Phase 1): business-wide or item-specific unit-to-base conversion factors (`business_id`, `inventory_item_id`, `unit_name`, `base_unit`, `conversion_to_base`, `is_active`).
+- **produce_purchases** (Phase 1): harvest deliveries with conversion snapshots, grade, deduction %, gross/net payable, advance deducted, amount paid, balance due, payment status, optional `expense_id`, and `branch_id`.
+- **farmer_advances** (Phase 2): pre-harvest advances issued to farmers (`advance_number`, `amount`, `amount_recovered`, `remaining_balance`, `disbursement_method`, `status`, `wallet_transaction_id`).
+- **purchase_payment_allocations** (Phase 2): links `supplier_payments` and `farmer_advances` to specific `produce_purchases` rows (`allocation_type`: `'payment' | 'advance_deduction'`, `amount`).
+- **business_wallets** (Phase 3): one wallet per business (`currency`, `available_balance`, `pending_balance`, `total_funded`, `total_paid_out`, `default_provider`: `'monime' | 'flutterwave'`, `is_active`).
+- **wallet_transactions** (Phase 3): idempotent funding and payout ledger (`transaction_type`, `direction`, `amount`, `fee_amount`, `provider`, `provider_reference`, unique `idempotency_key`, `status`, `supplier_id`, `supplier_payment_id`, `farmer_advance_id`, recipient details, `allocation_payload jsonb`, `failure_reason`, `confirmed_at`).
+
 ### 7.2 Database Functions
 
+#### Core Access & Utility Functions
 - **generate_application_number()**: Auto-generate unique loan application numbers
 - **has_role(user_id, role)**: Check if user has specific role
 - **is_system_admin(user_id)**: Check if user is system admin
@@ -2177,6 +2285,18 @@ The system is built on a modern web stack:
 - **user_has_page_access(business_id, page, user_id)**: Check if user can access specific page
 - **user_ngo_id(user_id)**: Get NGO ID for NGO admin user
 - **authenticated_user_email()**: Get email of current authenticated user
+- **update_updated_at_column()**: Standard `updated_at` trigger helper (safely ensured in Phase 1–3 migrations)
+
+#### Agribusiness & Wallet RPCs (Phases 1–3)
+- **record_produce_purchase(...)**: Atomically logs harvest intake, increments inventory in base unit, updates weighted-average cost, adjusts farmer payable/advance balances, and records Phase 2 allocations.
+- **record_farmer_advance(...)**: Atomically creates a `farmer_advances` record and increments `suppliers.advance_balance`.
+- **settle_produce_purchases(...)**: Single or batch FIFO/manual settlement of unpaid produce purchases with optional advance deduction (checks `pg_trigger` for `adjust_supplier_balance_from_payments` to avoid double-updating supplier balance).
+- **ensure_business_wallet(p_business_id, p_currency)** *(service_role only)*: Idempotently provisions a business wallet row.
+- **wallet_create_funding_tx(...)** *(service_role only)*: Creates an idempotent pending funding ledger record.
+- **wallet_confirm_funding(...)** *(service_role only)*: Locks ledger & wallet (`FOR UPDATE`), credits `available_balance` and `total_funded` once.
+- **wallet_reserve_payout(...)** *(service_role only)*: Locks wallet (`FOR UPDATE`), verifies sufficient balance, moves funds from `available_balance` to `pending_balance`.
+- **wallet_confirm_payout(...)** *(service_role only)*: Releases `pending_balance`, increments `total_paid_out`, and records linked `supplier_payments` / `farmer_advances` / `purchase_payment_allocations` upon confirmation.
+- **wallet_fail_payout(...)** *(service_role only)*: Marks failed/cancelled and returns reserved debit funds back to `available_balance`.
 
 ### 7.3 Row Level Security (RLS) Policies
 
@@ -2185,6 +2305,7 @@ All tables have RLS enabled with policies for:
 - **INSERT**: Users can insert into own business, admins can insert anywhere
 - **UPDATE**: Users can update own data, business owners can update business data, admins can update all
 - **DELETE**: Restricted to owners and admins
+- **Wallet Tables (`business_wallets`, `wallet_transactions`)**: **SELECT-only** for Business Owners, members with `'wallet'` page access, and System Admins. Zero direct client `INSERT`/`UPDATE`/`DELETE` policies — all balance-mutating RPCs are revoked from `PUBLIC`, `anon`, and `authenticated` and restricted strictly to `service_role`.
 
 ---
 
@@ -2206,6 +2327,14 @@ All tables have RLS enabled with policies for:
 - API endpoint authorization checks
 - Business ownership verification
 - NGO admin scope enforcement
+- Dedicated `'wallet'` page permission (Owner-only by default) and optional in-app Security PIN confirmation (`usePinLock`) before outbound payouts
+
+### 8.2.1 Payment & Wallet Security Controls
+- Provider API keys and webhook secrets stored strictly as Supabase Edge Function secrets (never exposed to browser clients)
+- Authenticated Edge Functions (`wallet-fund`, `wallet-payout`, `wallet-verify`) verify Bearer JWT and Owner/`'wallet'`/admin authorization on every request
+- Atomic `FOR UPDATE` row-level locking inside `service_role`-only RPCs prevents race-condition overdrafts and duplicate credits/debits
+- Idempotency keys enforced via unique constraint on `wallet_transactions.idempotency_key`
+- Strict webhook verification (`MONIME_WEBHOOK_SECRET` HMAC-SHA256 / `FLUTTERWAVE_WEBHOOK_HASH` `verif-hash`) using constant-time comparison before database updates; missing secrets fail closed (`503`)
 
 ### 8.3 Data Security
 - All API calls over HTTPS (TLS 1.3)
@@ -2269,12 +2398,16 @@ All tables have RLS enabled with policies for:
   - International support
   - Opt-in/opt-out management
 
-### 9.3 Payment Gateway Integration (Future)
-- Support for online payments
-- Payment methods: Credit/Debit cards, Mobile money
-- PCI-DSS compliance
-- Payment reconciliation
-- Refund processing
+### 9.3 Payment Gateway Integration (Implemented — Monime & Flutterwave)
+- **Providers**: **Monime** (Sierra Leone `SLE` ISO 4217 minor units, Orange Money / Afrimoney SL) and **Flutterwave** (Cards, Mobile Money, Bank Transfers).
+- **Supabase Edge Functions**:
+  - `monime-checkout`, `monime-webhook`, `flutterwave-mobile-money-sl`, `verify-flutterwave-payment`, `create-checkout`, `stripe-webhook` (subscriptions & invoice payments)
+  - `wallet-fund` (`verify_jwt = true`): Creates idempotent funding record and starts Monime/Flutterwave checkout session
+  - `wallet-payout` (`verify_jwt = true`): Reserves wallet funds atomically and dispatches Monime payout or Flutterwave transfer
+  - `wallet-verify` (`verify_jwt = true`): Actively verifies pending/processing funding transactions directly against Monime/Flutterwave APIs (runs automatically on `/wallet` return and via manual **Verify** button)
+  - `wallet-webhook` (`verify_jwt = false`, signature-verified): Asynchronously confirms or fails/refunds funding and payout transactions
+- **Supported Methods**: Mobile money (Orange Money, Afrimoney), bank transfers, and cards (via partner hosted checkout).
+- **Reconciliation & Idempotency**: Unique idempotency keys, server-side currency/amount verification (`SLL`/`SLE` normalized), and safe overlap between `wallet-verify` and `wallet-webhook`.
 
 ### 9.4 Accounting Software Integration (Future)
 - Export data to QuickBooks, Xero, etc.
@@ -2282,16 +2415,46 @@ All tables have RLS enabled with policies for:
 - Chart of accounts mapping
 
 ### 9.5 API & Webhooks
-- RESTful API for third-party integrations
-- Webhook support for event notifications:
+- RESTful API for third-party integrations and Supabase Edge Functions
+- Implemented payment webhooks (`monime-webhook`, `stripe-webhook`, `wallet-webhook`)
+- Planned additional event webhooks:
   - New sale created
   - Invoice paid
   - Low stock alert
   - Loan application status changed
   - Disbursement approved
-- API authentication via API keys
+- API authentication via JWT / API keys and signature verification
 - Rate limiting for API calls
 - API documentation (OpenAPI/Swagger)
+
+---
+
+## 10. Implementation Status & Phase 4 Roadmap
+
+### 10.1 Current Implementation Status
+
+| Phase / Module | Status | Key Deliverables |
+|----------------|--------|------------------|
+| Core MiBuks MSME, NGO & Admin Modules | Implemented | Dashboard, Sales, Expenses, Inventory, Invoices, Customers, Suppliers, Credit, Reports, Attendance, Settings, Admin/NGO portals |
+| Agribusiness Phase 1 — Foundation & Produce Purchases | Implemented (migration applied on `Mibuk-Dev`) | Agribusiness onboarding & activities, Farmer profiles on `suppliers`, `inventory` extensions, `unit_conversions`, `produce_purchases`, `record_produce_purchase` RPC, Dexie v3 |
+| Agribusiness Phase 2 — Advances & Settlements | Implemented in code (`20261224000000_agribusiness_phase2.sql`) | `farmer_advances`, `purchase_payment_allocations`, `record_farmer_advance` & `settle_produce_purchases` RPCs, partial payments, batch FIFO/manual settlements, Dexie v4 |
+| Agribusiness Phase 3 — Business Wallet & Partner Payouts | Implemented in code (`20261224010000_agribusiness_phase3.sql` + Edge Functions) | `business_wallets`, `wallet_transactions`, `wallet-fund`, `wallet-payout`, `wallet-verify`, `wallet-webhook`, `/wallet` UI, Monime & Flutterwave integration, redirect fix & auto-verification, `'wallet'` RBAC, **Pay via Wallet** shortcut |
+| Agribusiness Phase 4 — Production/Processing & Agribusiness Reporting | **Planned (Not Yet Implemented)** | See Section 10.2 below |
+
+### 10.2 Phase 4 Planned Scope (Next)
+- **Database Tables**: `production_batches`, `production_inputs`, `production_outputs` (with RLS and atomic processing RPCs).
+- **Processing Workflow**: Activity-gated `/processing` page to consume raw materials from `inventory`, record milling/labor/fuel processing costs, and output finished goods with calculated unit cost.
+- **Agribusiness Reporting**: Extend `Reports.tsx`, `useAnalytics.ts`, and PDF exports (`pdfTemplate.ts`) with:
+  - Purchases by Farmer & Quantities Supplied (`base_unit` and bought units)
+  - Farmer Balances & Advances Aging
+  - Raw vs. Farm Inputs vs. Finished Stock Valuation
+  - Processing Yields, Production Costs & Sales Margins
+
+### 10.3 Deployment Notes (`Mibuk-Dev` — `hpfyaxdhjzibxfjolhvw`)
+- Migrations must be applied in order: `20261208000000_agribusiness_phase1.sql` → `20261224000000_agribusiness_phase2.sql` → `20261224010000_agribusiness_phase3.sql`.
+- Edge Functions to deploy for Phase 3: `wallet-fund`, `wallet-payout`, `wallet-verify`, and `wallet-webhook` (`--no-verify-jwt`).
+- Required provider secrets: `MONIME_SPACE_ID`, `MONIME_TOKEN`, `MONIME_WEBHOOK_SECRET`, and/or `FLUTTERWAVE_SECRET_KEY`, `FLUTTERWAVE_WEBHOOK_HASH` (use test/sandbox keys in dev).
+- Configure Monime/Flutterwave webhook URLs to point to `wallet-webhook` for asynchronous payout confirmation and abandoned-tab top-up reconciliation.
 
 ---
 
@@ -2331,7 +2494,8 @@ All tables have RLS enabled with policies for:
 
 | Version | Date | Author | Description |
 |---------|------|--------|-------------|
-| 1.0 | 2025-11-24 | System Team | Initial SRS document created covering all modules |
+| 1.0 | 2025-11-24 | System Team | Initial SRS document created covering all core MSME, NGO, and Admin modules |
+| 2.0 | 2026-12-26 | System Team | Updated SRS through Agribusiness Expansion Phases 1–3: farmer profiles, unit conversions, produce purchases, advances, partial/batch settlements, Business Wallet (Monime & Flutterwave), `wallet-fund`/`wallet-payout`/`wallet-verify`/`wallet-webhook` Edge Functions, checkout redirect & auto-verification fix, Dexie v4 offline sync, multi-branch/attendance/multi-language updates, and Phase 4 roadmap |
 
 ### Appendix D: Approval
 
