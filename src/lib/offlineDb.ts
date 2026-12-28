@@ -158,6 +158,60 @@ export interface LocalPurchasePaymentAllocation {
   synced?: boolean;
 }
 
+export interface LocalProductionBatch {
+  id: string;
+  business_id: string;
+  branch_id?: string | null;
+  batch_number: string;
+  batch_date: string;
+  title: string;
+  status: 'completed' | 'cancelled';
+  raw_input_cost: number;
+  milling_cost: number;
+  labor_cost: number;
+  fuel_cost: number;
+  packaging_cost: number;
+  other_cost: number;
+  processing_cost: number;
+  total_batch_cost: number;
+  total_input_qty: number;
+  total_output_qty: number;
+  yield_pct: number;
+  expense_id?: string | null;
+  notes?: string | null;
+  created_by?: string | null;
+  created_at: string;
+  updated_at: string;
+  is_offline?: boolean;
+  synced?: boolean;
+}
+
+export interface LocalProductionInput {
+  id: string;
+  business_id: string;
+  batch_id: string;
+  inventory_item_id: string;
+  quantity: number;
+  unit_name: string;
+  unit_cost: number;
+  total_cost: number;
+  created_at: string;
+  item_name?: string;
+}
+
+export interface LocalProductionOutput {
+  id: string;
+  business_id: string;
+  batch_id: string;
+  inventory_item_id: string;
+  quantity: number;
+  unit_name: string;
+  allocated_cost: number;
+  unit_cost: number;
+  created_at: string;
+  item_name?: string;
+}
+
 export interface LocalSale {
   id: string;
   user_id?: string;
@@ -243,7 +297,8 @@ export interface OutboxAction {
     | 'supplier_payment'
     | 'unit_conversion'
     | 'farmer_advance'
-    | 'produce_settlement';
+    | 'produce_settlement'
+    | 'production_batch';
   action: 'INSERT' | 'UPDATE' | 'DELETE';
   payload: Record<string, unknown>;
   items_payload?: Record<string, unknown>[];
@@ -272,6 +327,9 @@ export class MibuksOfflineDB extends Dexie {
   supplier_payments!: Table<LocalSupplierPayment, string>;
   farmer_advances!: Table<LocalFarmerAdvance, string>;
   purchase_payment_allocations!: Table<LocalPurchasePaymentAllocation, string>;
+  production_batches!: Table<LocalProductionBatch, string>;
+  production_inputs!: Table<LocalProductionInput, string>;
+  production_outputs!: Table<LocalProductionOutput, string>;
   outbox!: Table<OutboxAction, number>;
   meta!: Table<LocalMeta, string>;
 
@@ -306,6 +364,12 @@ export class MibuksOfflineDB extends Dexie {
     this.version(4).stores({
       farmer_advances: 'id, business_id, branch_id, supplier_id, advance_date, status, created_at, is_offline, synced',
       purchase_payment_allocations: 'id, business_id, supplier_id, produce_purchase_id, supplier_payment_id, farmer_advance_id, allocation_type, created_at, is_offline, synced',
+    });
+
+    this.version(5).stores({
+      production_batches: 'id, business_id, branch_id, batch_number, batch_date, status, created_at, is_offline, synced',
+      production_inputs: 'id, business_id, batch_id, inventory_item_id',
+      production_outputs: 'id, business_id, batch_id, inventory_item_id',
     });
   }
 }

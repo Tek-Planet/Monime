@@ -22,6 +22,7 @@ import Sales from "./pages/Sales";
 import Customers from "./pages/Customers";
 import Suppliers from "./pages/Suppliers";
 import ProducePurchases from "./pages/ProducePurchases";
+import Processing from "./pages/Processing";
 import WalletPage from "./pages/Wallet";
 import ExpensesPage from "./pages/Expenses";
 import Reports from "./pages/Reports";
@@ -110,6 +111,11 @@ const App = () => (
                 <Route path="produce-purchases" element={
                   <PageAccessGuard pageKey="produce_purchases">
                     <ProducePurchases />
+                  </PageAccessGuard>
+                } />
+                <Route path="processing" element={
+                  <PageAccessGuard pageKey="processing">
+                    <Processing />
                   </PageAccessGuard>
                 } />
                 <Route path="expenses" element={

@@ -1836,6 +1836,208 @@ export type Database = {
           },
         ]
       }
+      production_batches: {
+        Row: {
+          batch_date: string
+          batch_number: string
+          branch_id: string | null
+          business_id: string
+          created_at: string
+          created_by: string | null
+          expense_id: string | null
+          fuel_cost: number
+          id: string
+          labor_cost: number
+          milling_cost: number
+          notes: string | null
+          other_cost: number
+          packaging_cost: number
+          processing_cost: number
+          raw_input_cost: number
+          status: string
+          title: string
+          total_batch_cost: number
+          total_input_qty: number
+          total_output_qty: number
+          updated_at: string
+          yield_pct: number
+        }
+        Insert: {
+          batch_date?: string
+          batch_number: string
+          branch_id?: string | null
+          business_id: string
+          created_at?: string
+          created_by?: string | null
+          expense_id?: string | null
+          fuel_cost?: number
+          id?: string
+          labor_cost?: number
+          milling_cost?: number
+          notes?: string | null
+          other_cost?: number
+          packaging_cost?: number
+          processing_cost?: number
+          raw_input_cost?: number
+          status?: string
+          title: string
+          total_batch_cost?: number
+          total_input_qty?: number
+          total_output_qty?: number
+          updated_at?: string
+          yield_pct?: number
+        }
+        Update: {
+          batch_date?: string
+          batch_number?: string
+          branch_id?: string | null
+          business_id?: string
+          created_at?: string
+          created_by?: string | null
+          expense_id?: string | null
+          fuel_cost?: number
+          id?: string
+          labor_cost?: number
+          milling_cost?: number
+          notes?: string | null
+          other_cost?: number
+          packaging_cost?: number
+          processing_cost?: number
+          raw_input_cost?: number
+          status?: string
+          title?: string
+          total_batch_cost?: number
+          total_input_qty?: number
+          total_output_qty?: number
+          updated_at?: string
+          yield_pct?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_batches_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_batches_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_batches_expense_id_fkey"
+            columns: ["expense_id"]
+            isOneToOne: false
+            referencedRelation: "expenses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      production_inputs: {
+        Row: {
+          batch_id: string
+          business_id: string
+          created_at: string
+          id: string
+          inventory_item_id: string
+          quantity: number
+          total_cost: number
+          unit_cost: number
+          unit_name: string
+        }
+        Insert: {
+          batch_id: string
+          business_id: string
+          created_at?: string
+          id?: string
+          inventory_item_id: string
+          quantity: number
+          total_cost?: number
+          unit_cost?: number
+          unit_name?: string
+        }
+        Update: {
+          batch_id?: string
+          business_id?: string
+          created_at?: string
+          id?: string
+          inventory_item_id?: string
+          quantity?: number
+          total_cost?: number
+          unit_cost?: number
+          unit_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_inputs_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "production_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_inputs_inventory_item_id_fkey"
+            columns: ["inventory_item_id"]
+            isOneToOne: false
+            referencedRelation: "inventory"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      production_outputs: {
+        Row: {
+          allocated_cost: number
+          batch_id: string
+          business_id: string
+          created_at: string
+          id: string
+          inventory_item_id: string
+          quantity: number
+          unit_cost: number
+          unit_name: string
+        }
+        Insert: {
+          allocated_cost?: number
+          batch_id: string
+          business_id: string
+          created_at?: string
+          id?: string
+          inventory_item_id: string
+          quantity: number
+          unit_cost?: number
+          unit_name?: string
+        }
+        Update: {
+          allocated_cost?: number
+          batch_id?: string
+          business_id?: string
+          created_at?: string
+          id?: string
+          inventory_item_id?: string
+          quantity?: number
+          unit_cost?: number
+          unit_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_outputs_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "production_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_outputs_inventory_item_id_fkey"
+            columns: ["inventory_item_id"]
+            isOneToOne: false
+            referencedRelation: "inventory"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           biometric_enabled: boolean
@@ -2423,6 +2625,27 @@ export type Database = {
           p_unit_price?: number
         }
         Returns: Database["public"]["Tables"]["produce_purchases"]["Row"]
+      }
+      record_production_batch: {
+        Args: {
+          p_batch_date?: string
+          p_batch_id?: string | null
+          p_batch_number?: string | null
+          p_branch_id?: string | null
+          p_business_id: string
+          p_expense_payment_method?: string
+          p_fuel_cost?: number
+          p_inputs: Json
+          p_labor_cost?: number
+          p_milling_cost?: number
+          p_notes?: string | null
+          p_other_cost?: number
+          p_outputs: Json
+          p_packaging_cost?: number
+          p_record_expense?: boolean
+          p_title: string
+        }
+        Returns: Database["public"]["Tables"]["production_batches"]["Row"]
       }
       settle_produce_purchases: {
         Args: {

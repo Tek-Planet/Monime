@@ -607,7 +607,7 @@ export function isProfessionalServices(businessType?: string | null): boolean {
 export interface QuickAccessModuleItem {
   label: string;
   description: string;
-  iconName: 'FileText' | 'TrendingUp' | 'Users' | 'Briefcase' | 'Clock' | 'Receipt' | 'CreditCard' | 'BarChart3' | 'Utensils' | 'Package' | 'Truck' | 'Wheat' | 'Sprout';
+  iconName: 'FileText' | 'TrendingUp' | 'Users' | 'Briefcase' | 'Clock' | 'Receipt' | 'CreditCard' | 'BarChart3' | 'Utensils' | 'Package' | 'Truck' | 'Wheat' | 'Sprout' | 'Factory';
   route: string;
   color: string;
 }
@@ -623,8 +623,13 @@ export function getAgriDashboardConfig(
   const derivedModules = deriveAgriModules(agriActivities);
   const config = ARCHETYPE_CONFIGS.agri;
 
+  const processingEnabled = derivedModules.processing || _enabledModules?.processing === true;
+
   const modules: QuickAccessModuleItem[] = [
     { label: 'Buy Produce', description: 'Record farmer harvest & conversions', iconName: 'Wheat', route: '/produce-purchases', color: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' },
+    ...(processingEnabled
+      ? [{ label: 'Processing', description: 'Milling runs, yields & unit costs', iconName: 'Factory' as const, route: '/processing', color: 'bg-lime-500/10 text-lime-700 dark:text-lime-400' }]
+      : []),
     { label: 'Farmers', description: 'Farmer profiles, crops & payouts', iconName: 'Users', route: '/suppliers', color: 'bg-amber-500/10 text-amber-700 dark:text-amber-400' },
     { label: 'Produce Stock', description: 'Raw crops, inputs & finished stock', iconName: 'Package', route: '/inventory', color: 'bg-blue-500/10 text-blue-700 dark:text-blue-400' },
     { label: 'Sales', description: 'Sell produce, inputs & goods', iconName: 'TrendingUp', route: '/sales', color: 'bg-teal-500/10 text-teal-700 dark:text-teal-400' },

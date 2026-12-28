@@ -11,7 +11,8 @@ import {
   Clock, 
   CreditCard,
   Wheat,
-  Sprout
+  Sprout,
+  Factory
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useLanguage } from '@/contexts/LanguageContext'
@@ -37,6 +38,7 @@ const ICON_MAP = {
   Truck,
   Wheat,
   Sprout,
+  Factory,
 }
 
 export function MobileQuickAccess({ businessType, agriActivities }: MobileQuickAccessProps) {

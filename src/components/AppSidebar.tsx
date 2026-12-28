@@ -1,4 +1,4 @@
-import { LayoutDashboard, FileText, Users, Package, TrendingUp, BarChart3, Settings, Truck, Receipt, Shield, UserCog, Building2, Activity, PieChart, Wallet, Crown, Megaphone, Clock, Wheat } from 'lucide-react'
+import { LayoutDashboard, FileText, Users, Package, TrendingUp, BarChart3, Settings, Truck, Receipt, Shield, UserCog, Building2, Activity, PieChart, Wallet, Crown, Megaphone, Clock, Wheat, Factory } from 'lucide-react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
   Sidebar,
@@ -17,7 +17,7 @@ import { usePageAccess } from '@/hooks/usePageAccess'
 import { useAdminType } from '@/hooks/useAdminType'
 import { useSubscription } from '@/hooks/useSubscription'
 import { useUserProfile } from '@/hooks/useUserProfile'
-import { isAgriBusiness } from '@/lib/businessArchetypes'
+import { isAgriBusiness, deriveAgriModules } from '@/lib/businessArchetypes'
 import logo from '@/assets/logo.png'
 
 const PAGE_ROUTE_MAP: Record<string, string> = {
@@ -26,6 +26,8 @@ const PAGE_ROUTE_MAP: Record<string, string> = {
   'invoices': '/invoices',
   'customers': '/customers',
   'inventory': '/inventory',
+  'produce_purchases': '/produce-purchases',
+  'processing': '/processing',
   'suppliers': '/suppliers',
   'expenses': '/expenses',
   'credit': '/credit',
@@ -35,14 +37,19 @@ const PAGE_ROUTE_MAP: Record<string, string> = {
   'settings': '/settings'
 }
 
-const getMenuItems = (t: (key: string) => string, isAgri: boolean) => [
+const getMenuItems = (t: (key: string) => string, isAgri: boolean, processingEnabled: boolean) => [
   { title: t('nav.dashboard'), url: '/', icon: LayoutDashboard, pageKey: 'dashboard' },
   { title: t('nav.sales'), url: '/sales', icon: TrendingUp, pageKey: 'sales' },
   { title: t('nav.invoices'), url: '/invoices', icon: FileText, pageKey: 'invoices' },
   { title: t('nav.customers'), url: '/customers', icon: Users, pageKey: 'customers' },
   { title: t('nav.inventory'), url: '/inventory', icon: Package, pageKey: 'inventory' },
   ...(isAgri
-    ? [{ title: t('nav.produce_purchases'), url: '/produce-purchases', icon: Wheat, pageKey: 'produce_purchases' }]
+    ? [
+        { title: t('nav.produce_purchases'), url: '/produce-purchases', icon: Wheat, pageKey: 'produce_purchases' },
+        ...(processingEnabled
+          ? [{ title: t('nav.processing') || 'Processing', url: '/processing', icon: Factory, pageKey: 'processing' }]
+          : []),
+      ]
     : []),
   { title: t('nav.suppliers'), url: '/suppliers', icon: Truck, pageKey: 'suppliers' },
   { title: t('nav.expenses'), url: '/expenses', icon: Receipt, pageKey: 'expenses' },
@@ -64,9 +71,13 @@ export function AppSidebar() {
   const { isPremiumPage, hasPremiumAccess } = useSubscription()
   const { business } = useUserProfile()
   const isAgri = isAgriBusiness(business?.business_type, business?.agri_activities)
+  const processingEnabled =
+    isAgri &&
+    (deriveAgriModules(business?.agri_activities || []).processing ||
+      business?.enabled_modules?.processing === true)
   const currentPath = location.pathname
   const isCollapsed = state === 'collapsed'
-  const menuItems = getMenuItems(t, isAgri)
+  const menuItems = getMenuItems(t, isAgri, processingEnabled)
 
   const isActive = (path: string) => currentPath === path
 

@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   BarChart3,
   FileText,
@@ -46,6 +47,8 @@ import { ShareButton } from "@/components/ShareButton";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { createModernPDFDocument, renderModernTable, addPDFPageFooters } from "@/lib/pdfTemplate";
+import { isAgriBusiness } from "@/lib/businessArchetypes";
+import { AgriReportsSection } from "@/components/agribusiness/AgriReportsSection";
 
 const Reports = () => {
   const { t, locale } = useLanguage();
@@ -59,6 +62,8 @@ const Reports = () => {
   const { businessInfo } = useBusinessInfo(businessId);
 
   const isMobile = useIsMobile();
+  const isAgri = isAgriBusiness(business?.business_type, business?.agri_activities);
+  const [activeReportTab, setActiveReportTab] = useState<"standard" | "agribusiness">("standard");
 
   // Date range state
   const [dateRange, setDateRange] = useState<DateRange | undefined>({
@@ -1006,6 +1011,36 @@ const Reports = () => {
         </div>
       </div>
 
+      {isAgri && (
+        <Tabs
+          value={activeReportTab}
+          onValueChange={(v) => setActiveReportTab(v === "agribusiness" ? "agribusiness" : "standard")}
+        >
+          <TabsList className="grid w-full sm:w-auto sm:inline-grid grid-cols-2">
+            <TabsTrigger value="standard">Standard Reports</TabsTrigger>
+            <TabsTrigger value="agribusiness">Agribusiness Reports</TabsTrigger>
+          </TabsList>
+          <TabsContent value="agribusiness" className="mt-6">
+            <AgriReportsSection
+              businessId={businessId}
+              dateRange={dateRange}
+              currency={businessInfo?.currency}
+              businessHeader={{
+                business_name: business?.business_name,
+                business_type: business?.business_type,
+                address: businessInfo?.address,
+                phone: businessInfo?.phone,
+                email: businessInfo?.email,
+                currency: businessInfo?.currency,
+                logoUrl: profilePhoto,
+              }}
+            />
+          </TabsContent>
+        </Tabs>
+      )}
+
+      {(!isAgri || activeReportTab === "standard") && (
+      <div className="space-y-6">
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <Card className="professional-card">
@@ -1302,6 +1337,8 @@ const Reports = () => {
           </div>
         </CardContent>
       </Card>
+      </div>
+      )}
     </div>
   );
 };

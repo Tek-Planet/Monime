@@ -41,6 +41,7 @@ export function InviteMemberModal({ open, onOpenChange, onInviteSent }: InviteMe
     ? [
         ...BASE_AVAILABLE_PAGES.slice(0, 5),
         { value: 'produce_purchases', label: 'Produce Purchases' },
+        { value: 'processing', label: 'Processing & Production' },
         ...BASE_AVAILABLE_PAGES.slice(5),
       ]
     : BASE_AVAILABLE_PAGES

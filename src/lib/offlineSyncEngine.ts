@@ -8,6 +8,9 @@ import {
   type LocalProducePurchase,
   type LocalFarmerAdvance,
   type LocalPurchasePaymentAllocation,
+  type LocalProductionBatch,
+  type LocalProductionInput,
+  type LocalProductionOutput,
   type LocalSale, 
   type LocalSaleItem, 
   type LocalExpense, 
@@ -118,6 +121,26 @@ export async function cachePaymentAllocations(items: LocalPurchasePaymentAllocat
     await offlineDb.purchase_payment_allocations.bulkPut(items.map(a => ({ ...a, synced: true, is_offline: false })));
   } catch (err) {
     console.warn('Failed to cache payment allocations in Dexie:', err);
+  }
+}
+
+export async function cacheProductionBatches(
+  batches: LocalProductionBatch[],
+  inputs: LocalProductionInput[] = [],
+  outputs: LocalProductionOutput[] = []
+): Promise<void> {
+  try {
+    if (batches.length > 0) {
+      await offlineDb.production_batches.bulkPut(batches.map((b) => ({ ...b, synced: true, is_offline: false })));
+    }
+    if (inputs.length > 0) {
+      await offlineDb.production_inputs.bulkPut(inputs);
+    }
+    if (outputs.length > 0) {
+      await offlineDb.production_outputs.bulkPut(outputs);
+    }
+  } catch (err) {
+    console.warn('Failed to cache production batches in Dexie:', err);
   }
 }
 
@@ -1031,6 +1054,212 @@ export async function recordOfflineProduceSettlement(
   };
 }
 
+export interface OfflineProductionBatchInputItem {
+  inventory_item_id: string;
+  item_name?: string;
+  quantity: number;
+  unit_name: string;
+  unit_cost?: number;
+}
+
+export interface OfflineProductionBatchOutputItem {
+  inventory_item_id: string;
+  item_name?: string;
+  quantity: number;
+  unit_name: string;
+}
+
+export interface OfflineProductionBatchInput {
+  business_id: string;
+  branch_id?: string | null;
+  title: string;
+  batch_date?: string;
+  inputs: OfflineProductionBatchInputItem[];
+  outputs: OfflineProductionBatchOutputItem[];
+  milling_cost?: number;
+  labor_cost?: number;
+  fuel_cost?: number;
+  packaging_cost?: number;
+  other_cost?: number;
+  record_expense?: boolean;
+  expense_payment_method?: string;
+  notes?: string | null;
+}
+
+export async function recordOfflineProductionBatch(
+  input: OfflineProductionBatchInput
+): Promise<{
+  batch: LocalProductionBatch;
+  inputs: LocalProductionInput[];
+  outputs: LocalProductionOutput[];
+}> {
+  const batchId = generateUUID();
+  const now = new Date().toISOString();
+  const batchDate = input.batch_date || now.split('T')[0];
+  const datePart = batchDate.replace(/-/g, '').slice(2);
+  const batchNumber = `BAT-${datePart}-${batchId.slice(0, 5).toUpperCase()}`;
+
+  const milling = Math.max(0, Number(input.milling_cost) || 0);
+  const labor = Math.max(0, Number(input.labor_cost) || 0);
+  const fuel = Math.max(0, Number(input.fuel_cost) || 0);
+  const packaging = Math.max(0, Number(input.packaging_cost) || 0);
+  const other = Math.max(0, Number(input.other_cost) || 0);
+  const processingCost = Math.round((milling + labor + fuel + packaging + other) * 100) / 100;
+
+  let rawInputCost = 0;
+  let totalInputQty = 0;
+  const localInputs: LocalProductionInput[] = [];
+
+  for (const inp of input.inputs) {
+    const existing = await offlineDb.inventory.get(inp.inventory_item_id);
+    const unitCost =
+      inp.unit_cost !== undefined && inp.unit_cost > 0
+        ? inp.unit_cost
+        : Number(existing?.cost_price) || 0;
+    const qty = Number(inp.quantity) || 0;
+    const lineCost = Math.round(qty * unitCost * 100) / 100;
+    rawInputCost += lineCost;
+    totalInputQty += qty;
+
+    localInputs.push({
+      id: generateUUID(),
+      business_id: input.business_id,
+      batch_id: batchId,
+      inventory_item_id: inp.inventory_item_id,
+      quantity: qty,
+      unit_name: inp.unit_name || existing?.base_unit || 'kg',
+      unit_cost: unitCost,
+      total_cost: lineCost,
+      created_at: now,
+      item_name: inp.item_name || existing?.name,
+    });
+
+    if (existing) {
+      await offlineDb.inventory.update(inp.inventory_item_id, {
+        stock_quantity: Math.max(0, (Number(existing.stock_quantity) || 0) - qty),
+        updated_at: now,
+      });
+    }
+  }
+
+  rawInputCost = Math.round(rawInputCost * 100) / 100;
+  const totalBatchCost = Math.round((rawInputCost + processingCost) * 100) / 100;
+  const totalOutputQty = input.outputs.reduce((s, o) => s + (Number(o.quantity) || 0), 0);
+  const yieldPct = totalInputQty > 0 ? Math.round((totalOutputQty / totalInputQty) * 10000) / 100 : 0;
+
+  const localOutputs: LocalProductionOutput[] = [];
+  let allocatedSum = 0;
+
+  for (let i = 0; i < input.outputs.length; i++) {
+    const out = input.outputs[i];
+    const existing = await offlineDb.inventory.get(out.inventory_item_id);
+    const qty = Number(out.quantity) || 0;
+    const allocatedCost =
+      i === input.outputs.length - 1
+        ? Math.max(0, Math.round((totalBatchCost - allocatedSum) * 100) / 100)
+        : totalOutputQty > 0
+          ? Math.round(totalBatchCost * (qty / totalOutputQty) * 100) / 100
+          : 0;
+    allocatedSum += allocatedCost;
+    const unitCost = qty > 0 ? Math.round((allocatedCost / qty) * 10000) / 10000 : 0;
+
+    localOutputs.push({
+      id: generateUUID(),
+      business_id: input.business_id,
+      batch_id: batchId,
+      inventory_item_id: out.inventory_item_id,
+      quantity: qty,
+      unit_name: out.unit_name || existing?.base_unit || 'kg',
+      allocated_cost: allocatedCost,
+      unit_cost: unitCost,
+      created_at: now,
+      item_name: out.item_name || existing?.name,
+    });
+
+    if (existing) {
+      const oldQty = Math.max(0, Number(existing.stock_quantity) || 0);
+      const oldCost = Number(existing.cost_price) || 0;
+      const newQty = oldQty + qty;
+      const newAvgCost = newQty > 0 ? Math.round(((oldQty * oldCost + allocatedCost) / newQty) * 100) / 100 : unitCost;
+      await offlineDb.inventory.update(out.inventory_item_id, {
+        stock_quantity: newQty,
+        cost_price: newAvgCost,
+        updated_at: now,
+      });
+    }
+  }
+
+  const batch: LocalProductionBatch = {
+    id: batchId,
+    business_id: input.business_id,
+    branch_id: input.branch_id || null,
+    batch_number: batchNumber,
+    batch_date: batchDate,
+    title: input.title.trim(),
+    status: 'completed',
+    raw_input_cost: rawInputCost,
+    milling_cost: milling,
+    labor_cost: labor,
+    fuel_cost: fuel,
+    packaging_cost: packaging,
+    other_cost: other,
+    processing_cost: processingCost,
+    total_batch_cost: totalBatchCost,
+    total_input_qty: totalInputQty,
+    total_output_qty: totalOutputQty,
+    yield_pct: yieldPct,
+    expense_id: null,
+    notes: input.notes || null,
+    created_by: null,
+    created_at: now,
+    updated_at: now,
+    is_offline: true,
+    synced: false,
+  };
+
+  await offlineDb.production_batches.put(batch);
+  await offlineDb.production_inputs.bulkPut(localInputs);
+  await offlineDb.production_outputs.bulkPut(localOutputs);
+
+  await offlineDb.outbox.add({
+    id: batchId,
+    entity_type: 'production_batch',
+    action: 'INSERT',
+    payload: {
+      p_batch_id: batchId,
+      p_business_id: input.business_id,
+      p_branch_id: input.branch_id || null,
+      p_batch_number: batchNumber,
+      p_batch_date: batchDate,
+      p_title: input.title.trim(),
+      p_inputs: input.inputs.map((inp) => ({
+        inventory_item_id: inp.inventory_item_id,
+        quantity: Number(inp.quantity),
+        unit_name: inp.unit_name,
+        unit_cost: inp.unit_cost,
+      })),
+      p_outputs: input.outputs.map((out) => ({
+        inventory_item_id: out.inventory_item_id,
+        quantity: Number(out.quantity),
+        unit_name: out.unit_name,
+      })),
+      p_milling_cost: milling,
+      p_labor_cost: labor,
+      p_fuel_cost: fuel,
+      p_packaging_cost: packaging,
+      p_other_cost: other,
+      p_record_expense: Boolean(input.record_expense),
+      p_expense_payment_method: input.expense_payment_method || 'cash',
+      p_notes: input.notes || null,
+    },
+    created_at: now,
+    status: 'pending',
+    retry_count: 0,
+  });
+
+  return { batch, inputs: localInputs, outputs: localOutputs };
+}
+
 export interface OfflineInvoiceInput {
   user_id?: string;
   business_id: string;
@@ -1198,6 +1427,7 @@ export async function processOutboxSync(): Promise<SyncResult> {
     unit_conversion: 3,
     farmer_advance: 4,
     produce_purchase: 5,
+    production_batch: 6,
     produce_settlement: 6,
     supplier_payment: 7,
     sale: 8,
@@ -1532,6 +1762,49 @@ export async function processOutboxSync(): Promise<SyncResult> {
         if (s.payment_id) {
           await offlineDb.supplier_payments.update(s.payment_id, { synced: true, is_offline: false }).catch(() => {});
         }
+        await offlineDb.outbox.delete(action.queue_id);
+        successCount++;
+      } else if (action.entity_type === 'production_batch' && action.action === 'INSERT') {
+        const p = action.payload as {
+          p_batch_id: string;
+          p_business_id: string;
+          p_branch_id?: string | null;
+          p_batch_number?: string | null;
+          p_batch_date?: string;
+          p_title: string;
+          p_inputs: Array<{ inventory_item_id: string; quantity: number; unit_name: string; unit_cost?: number }>;
+          p_outputs: Array<{ inventory_item_id: string; quantity: number; unit_name: string }>;
+          p_milling_cost?: number;
+          p_labor_cost?: number;
+          p_fuel_cost?: number;
+          p_packaging_cost?: number;
+          p_other_cost?: number;
+          p_record_expense?: boolean;
+          p_expense_payment_method?: string;
+          p_notes?: string | null;
+        };
+        const { error: batchErr } = await supabase.rpc('record_production_batch', {
+          p_batch_id: p.p_batch_id,
+          p_business_id: p.p_business_id,
+          p_branch_id: p.p_branch_id || null,
+          p_batch_number: p.p_batch_number || null,
+          p_batch_date: p.p_batch_date,
+          p_title: p.p_title,
+          p_inputs: p.p_inputs as unknown as never,
+          p_outputs: p.p_outputs as unknown as never,
+          p_milling_cost: p.p_milling_cost || 0,
+          p_labor_cost: p.p_labor_cost || 0,
+          p_fuel_cost: p.p_fuel_cost || 0,
+          p_packaging_cost: p.p_packaging_cost || 0,
+          p_other_cost: p.p_other_cost || 0,
+          p_record_expense: Boolean(p.p_record_expense),
+          p_expense_payment_method: p.p_expense_payment_method || 'cash',
+          p_notes: p.p_notes || null,
+        });
+        if (batchErr && batchErr.code !== '23505' && !isTableMissingOrIgnorableError(batchErr)) {
+          throw batchErr;
+        }
+        await offlineDb.production_batches.update(p.p_batch_id, { synced: true, is_offline: false }).catch(() => {});
         await offlineDb.outbox.delete(action.queue_id);
         successCount++;
       } else if (action.entity_type === 'supplier_payment' && action.action === 'INSERT') {
