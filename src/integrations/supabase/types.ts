@@ -53,6 +53,285 @@ export type Database = {
         }
         Relationships: []
       }
+      ai_agent_runs: {
+        Row: {
+          business_id: string
+          completed_at: string | null
+          conversation_id: string
+          created_at: string
+          duration_ms: number | null
+          error_message: string | null
+          id: string
+          model: string | null
+          prompt_summary: string | null
+          provider: string | null
+          status: string
+          tool_call_count: number
+          user_id: string
+        }
+        Insert: {
+          business_id: string
+          completed_at?: string | null
+          conversation_id: string
+          created_at?: string
+          duration_ms?: number | null
+          error_message?: string | null
+          id?: string
+          model?: string | null
+          prompt_summary?: string | null
+          provider?: string | null
+          status?: string
+          tool_call_count?: number
+          user_id: string
+        }
+        Update: {
+          business_id?: string
+          completed_at?: string | null
+          conversation_id?: string
+          created_at?: string
+          duration_ms?: number | null
+          error_message?: string | null
+          id?: string
+          model?: string | null
+          prompt_summary?: string | null
+          provider?: string | null
+          status?: string
+          tool_call_count?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_agent_runs_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_agent_runs_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "ai_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_conversations: {
+        Row: {
+          branch_id: string | null
+          business_id: string
+          context_route: string | null
+          created_at: string
+          id: string
+          status: string
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          branch_id?: string | null
+          business_id: string
+          context_route?: string | null
+          created_at?: string
+          id?: string
+          status?: string
+          title?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          branch_id?: string | null
+          business_id?: string
+          context_route?: string | null
+          created_at?: string
+          id?: string
+          status?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_conversations_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_conversations_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_messages: {
+        Row: {
+          business_id: string
+          content: string
+          conversation_id: string
+          created_at: string
+          id: string
+          metadata: Json
+          role: string
+          user_id: string
+        }
+        Insert: {
+          business_id: string
+          content: string
+          conversation_id: string
+          created_at?: string
+          id?: string
+          metadata?: Json
+          role: string
+          user_id: string
+        }
+        Update: {
+          business_id?: string
+          content?: string
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          metadata?: Json
+          role?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_messages_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "ai_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_tool_calls: {
+        Row: {
+          arguments: Json
+          business_id: string
+          created_at: string
+          duration_ms: number | null
+          error_message: string | null
+          id: string
+          result_summary: Json
+          run_id: string
+          status: string
+          tool_name: string
+          user_id: string
+        }
+        Insert: {
+          arguments?: Json
+          business_id: string
+          created_at?: string
+          duration_ms?: number | null
+          error_message?: string | null
+          id?: string
+          result_summary?: Json
+          run_id: string
+          status?: string
+          tool_name: string
+          user_id: string
+        }
+        Update: {
+          arguments?: Json
+          business_id?: string
+          created_at?: string
+          duration_ms?: number | null
+          error_message?: string | null
+          id?: string
+          result_summary?: Json
+          run_id?: string
+          status?: string
+          tool_name?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_tool_calls_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_tool_calls_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "ai_agent_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_usage_logs: {
+        Row: {
+          business_id: string
+          created_at: string
+          estimated_cost_usd: number
+          id: string
+          input_tokens: number
+          latency_ms: number | null
+          model: string
+          output_tokens: number
+          provider: string
+          run_id: string | null
+          total_tokens: number
+          user_id: string
+        }
+        Insert: {
+          business_id: string
+          created_at?: string
+          estimated_cost_usd?: number
+          id?: string
+          input_tokens?: number
+          latency_ms?: number | null
+          model: string
+          output_tokens?: number
+          provider: string
+          run_id?: string | null
+          total_tokens?: number
+          user_id: string
+        }
+        Update: {
+          business_id?: string
+          created_at?: string
+          estimated_cost_usd?: number
+          id?: string
+          input_tokens?: number
+          latency_ms?: number | null
+          model?: string
+          output_tokens?: number
+          provider?: string
+          run_id?: string | null
+          total_tokens?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_usage_logs_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_usage_logs_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "ai_agent_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       app_versions: {
         Row: {
           android_package_id: string | null
@@ -2564,6 +2843,41 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      ai_get_expense_summary: {
+        Args: {
+          p_branch_id?: string | null
+          p_business_id: string
+          p_from?: string
+          p_to?: string
+        }
+        Returns: Json
+      }
+      ai_get_low_stock_items: {
+        Args: {
+          p_branch_id?: string | null
+          p_business_id: string
+          p_limit?: number
+        }
+        Returns: Json
+      }
+      ai_get_profit_and_loss: {
+        Args: {
+          p_branch_id?: string | null
+          p_business_id: string
+          p_from?: string
+          p_to?: string
+        }
+        Returns: Json
+      }
+      ai_get_sales_summary: {
+        Args: {
+          p_branch_id?: string | null
+          p_business_id: string
+          p_from?: string
+          p_to?: string
+        }
+        Returns: Json
+      }
       authenticated_user_email: { Args: never; Returns: string }
       generate_application_number: { Args: never; Returns: string }
       has_premium_access: { Args: { _user_id: string }; Returns: boolean }

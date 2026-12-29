@@ -83,3 +83,6 @@ verify_jwt = false
 [functions.wallet-verify]
 verify_jwt = true
 
+[functions.ai-assistant]
+verify_jwt = true
+
